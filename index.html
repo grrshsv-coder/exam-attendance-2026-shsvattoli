@@ -706,8 +706,9 @@
   <!-- ==================== TAB 2: PUBLIC VIEW & PDF ==================== -->
   <section id="tab-public" class="hidden">
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" id="pub-subbtn-session" onclick="switchPublicSubTab('session')">📋 Session Report &amp; PDF</button>
-      <button class="sub-tab-btn" id="pub-subbtn-divabs" onclick="switchPublicSubTab('divabs')">👥 Division Absentees (All Exams)</button>
+      <button class="sub-tab-btn active" id="pub-subbtn-session" onclick="switchPublicSubTab('session')">📋 Session Report</button>
+      <button class="sub-tab-btn" id="pub-subbtn-divabs" onclick="switchPublicSubTab('divabs')">👥 Absentees</button>
+      <button class="sub-tab-btn" id="pub-subbtn-divrooms" onclick="switchPublicSubTab('divrooms')">🏫 Room Allotment</button>
     </div>
 
     <!-- SUB-TAB A: SESSION REPORT & PDF -->
@@ -769,6 +770,25 @@
       <div class="card">
         <h3 id="pubDivTableHeading">Absentees List Across All Exams</h3>
         <div id="pubDivAbsTable"></div>
+      </div>
+    </div>
+
+    <!-- SUB-TAB C: DIVISION-WISE ROOM ALLOTMENT -->
+    <div id="pub-sub-divrooms" class="hidden">
+      <div class="card">
+        <h2>Division-wise Room Allotment</h2>
+        <p class="small-muted" style="margin-bottom:8px;">Select a Class &amp; Division to view the allotted exam rooms for all students in that division.</p>
+        <label for="pubRoomDivSelect">Select Class &amp; Division</label>
+        <select id="pubRoomDivSelect" onchange="renderPublicDivRooms()"></select>
+
+        <div id="pubRoomDivActions" class="hidden" style="margin-top:10px;">
+          <button class="btn btn-primary" onclick="openDivRoomsPDFPage(document.getElementById('pubRoomDivSelect').value)">📄 Generate Room Allotment A4 PDF</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 id="pubRoomDivHeading">Room Allotment List</h3>
+        <div id="pubRoomDivTable"></div>
       </div>
     </div>
   </section>
@@ -1139,9 +1159,9 @@
   let dutyNotifs = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTIFS) || "{}");
   let movedReserveMap = JSON.parse(localStorage.getItem(STORAGE_KEYS.MOVED_RESERVE) || "{}");
   let chiefResetUnlocked = JSON.parse(localStorage.getItem(STORAGE_KEYS.UNLOCKED) || "{}");
-  // Exam Date & Time Helpers (Year 2026; FN = 10:00 AM, AN = 2:00 PM; Auto-confirm after 1.5 hrs)
+  // Exam Date & Time Helpers (Year 2026; FN = 10:00 AM, AN = 2:00 PM; Auto-confirm after 45 mins)
   const EXAM_YEAR = 2026;
-  const AUTO_CONFIRM_MS = 90 * 60 * 1000; // 1.5 hours
+  const AUTO_CONFIRM_MS = 45 * 60 * 1000; // 45 minutes
 
   function getExamWindow(sessionKey) {
     const [dateStr, sess] = sessionKey.split("|");
@@ -1167,7 +1187,7 @@
     return Boolean(chiefResetUnlocked[`${sessionKey}|${room}`]);
   }
 
-  // Automatically confirm any Draft attendance whose 1.5-hour window has elapsed
+  // Automatically confirm any Draft attendance whose 45-minute window has elapsed
   function runAutoConfirmCheck() {
     let changed = false;
     Object.keys(attendanceDB).forEach(attKey => {
@@ -1385,9 +1405,12 @@
     divSel.innerHTML = `<option value="">-- Select Class & Division --</option>`;
     const pubDivSel = document.getElementById("pubDivSelect");
     pubDivSel.innerHTML = `<option value="">-- Select Class & Division --</option><option value="ALL">All Divisions (Consolidated)</option>`;
+    const pubRoomDivSel = document.getElementById("pubRoomDivSelect");
+    pubRoomDivSel.innerHTML = `<option value="">-- Select Class & Division --</option>`;
     ALL_DIVISIONS.forEach(div => {
       divSel.innerHTML += `<option value="${div}">${div}</option>`;
       pubDivSel.innerHTML += `<option value="${div}">${div}</option>`;
+      pubRoomDivSel.innerHTML += `<option value="${div}">${div}</option>`;
     });
 
     // Live sync if Exam Chief & Invigilator are open in separate tabs
@@ -1417,6 +1440,7 @@
 
     renderPublicView();
     renderPublicDivAbsentees();
+    renderPublicDivRooms();
     runAutoConfirmCheck();
     syncFromCloud(false);
     setInterval(() => {
@@ -1434,7 +1458,7 @@
       renderDutyNotifications();
       renderInvigDuties();
     }
-    if (tab === "public") { renderPublicView(); renderPublicDivAbsentees(); }
+    if (tab === "public") { renderPublicView(); renderPublicDivAbsentees(); renderPublicDivRooms(); }
     if (tab === "chief" && isChiefLoggedIn) {
       renderChiefOverview();
     }
@@ -1899,12 +1923,107 @@
   }
 
   function switchPublicSubTab(sub) {
-    ["session", "divabs"].forEach(s => {
+    ["session", "divabs", "divrooms"].forEach(s => {
       document.getElementById(`pub-sub-${s}`).classList.toggle("hidden", s !== sub);
       document.getElementById(`pub-subbtn-${s}`).classList.toggle("active", s === sub);
     });
     if (sub === "session") renderPublicView();
-    else renderPublicDivAbsentees();
+    else if (sub === "divabs") renderPublicDivAbsentees();
+    else renderPublicDivRooms();
+  }
+
+  function renderPublicDivRooms() {
+    const sel = document.getElementById("pubRoomDivSelect");
+    const div = sel ? sel.value : "";
+    const actionsWrap = document.getElementById("pubRoomDivActions");
+    const heading = document.getElementById("pubRoomDivHeading");
+    const tableBox = document.getElementById("pubRoomDivTable");
+
+    if (!div) {
+      actionsWrap.classList.add("hidden");
+      heading.textContent = "Room Allotment List";
+      tableBox.innerHTML = `<div class="empty-prompt">Select a <b>Class &amp; Division</b> above to view the room allotment list.</div>`;
+      return;
+    }
+
+    actionsWrap.classList.remove("hidden");
+    const list = ALL_STUDENTS_FLAT
+      .filter(s => s.div === div)
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    // Room-wise count summary for this division
+    const roomCounts = {};
+    list.forEach(s => { roomCounts[s.room] = (roomCounts[s.room] || 0) + 1; });
+    const summaryPills = ROOMS.filter(r => roomCounts[r]).map(r =>
+      `<span class="pill-tag pill-tag-blue">${r}: ${roomCounts[r]}</span>`
+    ).join("");
+
+    heading.textContent = `Division ${div} — Room Allotment (${list.length} Students)`;
+    let html = `<div style="margin-bottom:8px;">${summaryPills}</div>`;
+    html += `<table><thead><tr><th>Sl</th><th>Student Name &amp; Details</th><th>Allotted Room</th></tr></thead><tbody>`;
+    list.forEach((s, idx) => {
+      html += `<tr>
+        <td>${idx + 1}</td>
+        <td><b>${s.name}</b><div class="small-muted">${s.gn} • ${s.med} • ${s.lan}</div></td>
+        <td><b style="color:var(--primary);">${s.room}</b></td>
+      </tr>`;
+    });
+    html += `</tbody></table>`;
+    tableBox.innerHTML = html;
+  }
+
+  function openDivRoomsPDFPage(div) {
+    if (!div) return;
+    const list = ALL_STUDENTS_FLAT
+      .filter(s => s.div === div)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const nowStr = new Date().toLocaleString();
+
+    const roomCounts = {};
+    list.forEach(s => { roomCounts[s.room] = (roomCounts[s.room] || 0) + 1; });
+    const roomSummaryStr = ROOMS.filter(r => roomCounts[r]).map(r => `${r}: ${roomCounts[r]}`).join("  |  ");
+
+    const rowsHtml = list.map((s, idx) => `<tr>
+      <td style="text-align:center;">${idx + 1}</td>
+      <td><b>${s.name}</b></td>
+      <td style="text-align:center;">${s.gn}</td>
+      <td>${s.med}</td>
+      <td>${s.lan}</td>
+      <td><b>${s.room}</b></td>
+    </tr>`).join("");
+
+    const a4Html = `
+      <div class="a4-header">
+        <h2>DIVISION-WISE ROOM ALLOTMENT — DIVISION ${div}</h2>
+        <div>Examination Room Allotment List (A4)</div>
+      </div>
+      <div class="a4-meta-grid">
+        <div><b>Division:</b> ${div}</div>
+        <div><b>Total Students:</b> ${list.length}</div>
+        <div><b>Generated:</b> ${nowStr}</div>
+      </div>
+      <div style="font-size:10px; margin-bottom:8px; padding:5px 8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:4px;">
+        <b>Rooms Summary:</b> ${roomSummaryStr}
+      </div>
+      <table class="a4-table">
+        <thead>
+          <tr>
+            <th style="width:7%;text-align:center;">Sl</th>
+            <th style="width:37%;">Student Name</th>
+            <th style="width:7%;text-align:center;">GN</th>
+            <th style="width:15%;">Medium</th>
+            <th style="width:16%;">Language</th>
+            <th style="width:18%;">Allotted Room</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div class="a4-footer">
+        <div class="a4-sign-line">Class Teacher</div>
+        <div class="a4-sign-line">Exam Chief</div>
+      </div>`;
+
+    showPDFPage(`A4 Room Allotment: ${div}`, a4Html, { type: "divrooms", div });
   }
 
   function collectDivisionAbsenteesAllExams(divFilter) {
@@ -2231,24 +2350,55 @@
     const key = `${date}|${sess}`;
     const nowStr = new Date().toLocaleString();
     const data = computePaperReceiptData(key);
+    const confirmedCount = data.rooms.filter(r => r.state === "Confirmed").length;
+    const allConfirmed = data.rooms.length > 0 && confirmedCount === data.rooms.length;
 
     let roomRowsHtml = "";
     data.rooms.forEach(r => {
-      const clsStr = Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}/${r.clsMap[c].total}`).join(", ");
-      const divStr = sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", ");
-      roomRowsHtml += `<tr>
-        <td><b>${r.room}</b></td>
-        <td>${r.invigCode}</td>
-        <td>${r.state}</td>
-        <td style="text-align:center; font-weight:700;" class="a4-present-text">${r.present}</td>
-        <td>${clsStr}</td>
-        <td>${divStr}</td>
-        <td></td>
-      </tr>`;
+      if (r.state === "Confirmed") {
+        const clsStr = Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}/${r.clsMap[c].total}`).join(", ");
+        const divStr = sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", ");
+        roomRowsHtml += `<tr>
+          <td><b>${r.room}</b></td>
+          <td>${r.invigCode}</td>
+          <td>Confirmed</td>
+          <td style="text-align:center; font-weight:700;" class="a4-present-text">${r.present}</td>
+          <td>${clsStr}</td>
+          <td>${divStr}</td>
+          <td></td>
+        </tr>`;
+      } else {
+        roomRowsHtml += `<tr>
+          <td><b>${r.room}</b></td>
+          <td>${r.invigCode}</td>
+          <td>Confirmation Pending</td>
+          <td style="text-align:center;">-</td>
+          <td colspan="2" style="text-align:center; color:#64748b;">Confirmation Pending</td>
+          <td></td>
+        </tr>`;
+      }
     });
 
-    const clsTotStr = Object.keys(data.overallCls).sort((a,b)=>a-b).map(c => `Class ${c}: ${data.overallCls[c].present} / ${data.overallCls[c].total}`).join("   |   ");
-    const divTotStr = sortDivKeys(Object.keys(data.overallDiv)).map(d => `${d}: ${data.overallDiv[d].present}`).join("  •  ");
+    const overallBoxHtml = allConfirmed
+      ? `<div style="font-size:10px; margin-bottom:8px; padding:6px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:4px;">
+          <div><b>Class-wise Total Present:</b> ${Object.keys(data.overallCls).sort((a,b)=>a-b).map(c => `Class ${c}: ${data.overallCls[c].present} / ${data.overallCls[c].total}`).join("   |   ")}</div>
+          <div style="margin-top:3px;"><b>Division-wise Total Present:</b> ${sortDivKeys(Object.keys(data.overallDiv)).map(d => `${d}: ${data.overallDiv[d].present}`).join("  •  ")}</div>
+        </div>`
+      : `<div style="font-size:10px; margin-bottom:8px; padding:6px 8px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px;">
+          <b>Overall Present:</b> Confirmation Pending (${confirmedCount} of ${data.rooms.length} rooms confirmed)
+        </div>`;
+
+    const grandTotalRowHtml = allConfirmed
+      ? `<tr class="a4-total-row">
+          <td colspan="3">GRAND TOTAL PRESENT</td>
+          <td style="text-align:center;">${data.grandPresent}</td>
+          <td colspan="3">Total Eligible: ${data.grandTotal} | Absent: ${data.grandAbsent}</td>
+        </tr>`
+      : `<tr class="a4-total-row">
+          <td colspan="3">GRAND TOTAL PRESENT</td>
+          <td style="text-align:center;">-</td>
+          <td colspan="3">Confirmation Pending (${confirmedCount}/${data.rooms.length} rooms confirmed)</td>
+        </tr>`;
 
     const a4Html = `
       <div class="a4-header">
@@ -2261,10 +2411,7 @@
         <div><b>${formatSessionClasses(key)}</b></div>
         <div><b>Generated:</b> ${nowStr}</div>
       </div>
-      <div style="font-size:10px; margin-bottom:8px; padding:6px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:4px;">
-        <div><b>Class-wise Total Present:</b> ${clsTotStr}</div>
-        <div style="margin-top:3px;"><b>Division-wise Total Present:</b> ${divTotStr}</div>
-      </div>
+      ${overallBoxHtml}
       <table class="a4-table">
         <thead>
           <tr>
@@ -2279,11 +2426,7 @@
         </thead>
         <tbody>
           ${roomRowsHtml}
-          <tr class="a4-total-row">
-            <td colspan="3">GRAND TOTAL PRESENT</td>
-            <td style="text-align:center;">${data.grandPresent}</td>
-            <td colspan="3">Total Eligible: ${data.grandTotal} | Absent: ${data.grandAbsent}</td>
-          </tr>
+          ${grandTotalRowHtml}
         </tbody>
       </table>
       <div class="a4-footer">
@@ -2367,21 +2510,36 @@
     } else if (currentPDFMeta.type === "papers") {
       const { date, sess, key } = currentPDFMeta;
       const data = computePaperReceiptData(key);
+      const confirmedCount = data.rooms.filter(r => r.state === "Confirmed").length;
+      const allConfirmed = data.rooms.length > 0 && confirmedCount === data.rooms.length;
+
       doc.setFontSize(14);
       doc.text(`ANSWER PAPER RECEIPT CONSOLIDATION`, 105, 15, { align: "center" });
       doc.setFontSize(9);
-      doc.text(`Date: ${date} | Session: ${sess} | ${formatSessionClasses(key)} | Total Present: ${data.grandPresent}/${data.grandTotal}`, 105, 21, { align: "center" });
+      const totHeaderStr = allConfirmed
+        ? `Total Present: ${data.grandPresent}/${data.grandTotal}`
+        : `Confirmation Pending (${confirmedCount}/${data.rooms.length} rooms confirmed)`;
+      doc.text(`Date: ${date} | Session: ${sess} | ${formatSessionClasses(key)} | ${totHeaderStr}`, 105, 21, { align: "center" });
 
-      const body = data.rooms.map(r => [
-        r.room,
-        r.invigCode,
-        r.state,
-        r.present,
-        Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}`).join(", "),
-        sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", "),
-        ""
-      ]);
-      body.push(["TOTAL", "", "", data.grandPresent, "", `Absent: ${data.grandAbsent}`, ""]);
+      const body = data.rooms.map(r => {
+        if (r.state === "Confirmed") {
+          return [
+            r.room,
+            r.invigCode,
+            "Confirmed",
+            r.present,
+            Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}`).join(", "),
+            sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", "),
+            ""
+          ];
+        }
+        return [r.room, r.invigCode, "Confirmation Pending", "-", "Confirmation Pending", "Confirmation Pending", ""];
+      });
+      body.push(
+        allConfirmed
+          ? ["TOTAL", "", "", data.grandPresent, "", `Absent: ${data.grandAbsent}`, ""]
+          : ["TOTAL", "", "", "-", "Confirmation Pending", `${confirmedCount}/${data.rooms.length} rooms confirmed`, ""]
+      );
 
       doc.autoTable({
         startY: 26,
@@ -2417,6 +2575,28 @@
       });
 
       doc.save(`Absentees_${div}_All_Exams_A4.pdf`);
+    } else if (currentPDFMeta.type === "divrooms") {
+      const { div } = currentPDFMeta;
+      const list = ALL_STUDENTS_FLAT
+        .filter(s => s.div === div)
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+      doc.setFontSize(14);
+      doc.text(`DIVISION-WISE ROOM ALLOTMENT — DIVISION ${div}`, 105, 15, { align: "center" });
+      doc.setFontSize(9);
+      doc.text(`Total Students: ${list.length} | Generated: ${new Date().toLocaleString()}`, 105, 21, { align: "center" });
+
+      const body = list.map((s, idx) => [idx + 1, s.name, s.gn, s.med, s.lan, s.room]);
+      doc.autoTable({
+        startY: 26,
+        head: [["Sl", "Student Name", "GN", "Medium", "Language", "Allotted Room"]],
+        body,
+        styles: { fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [30, 58, 138] },
+        margin: { left: 10, right: 10 }
+      });
+
+      doc.save(`Room_Allotment_${div}_A4.pdf`);
     }
   }
 
@@ -2846,41 +3026,54 @@
     document.getElementById("paperClassesBadge").textContent = `Exam for ${formatSessionClasses(key)}`;
 
     const data = computePaperReceiptData(key);
+    const confirmedCount = data.rooms.filter(r => r.state === "Confirmed").length;
+    const allConfirmed = data.rooms.length > 0 && confirmedCount === data.rooms.length;
 
-    // Overall Class & Division consolidation
-    const clsPills = Object.keys(data.overallCls).sort((a,b)=>a-b).map(c =>
-      `<span class="pill-tag pill-tag-blue">Class ${c}: ${data.overallCls[c].present} / ${data.overallCls[c].total}</span>`
-    ).join("");
-    const divPills = sortDivKeys(Object.keys(data.overallDiv)).map(d =>
-      `<span class="pill-tag pill-tag-green">${d}: ${data.overallDiv[d].present}</span>`
-    ).join("");
+    // Overall Class & Division consolidation — ONLY if all rooms are confirmed
+    if (allConfirmed) {
+      const clsPills = Object.keys(data.overallCls).sort((a,b)=>a-b).map(c =>
+        `<span class="pill-tag pill-tag-blue">Class ${c}: ${data.overallCls[c].present} / ${data.overallCls[c].total}</span>`
+      ).join("");
+      const divPills = sortDivKeys(Object.keys(data.overallDiv)).map(d =>
+        `<span class="pill-tag pill-tag-green">${d}: ${data.overallDiv[d].present}</span>`
+      ).join("");
 
-    document.getElementById("paperOverallConsolidation").innerHTML = `
-      <div class="div-consol-box" style="margin:0;">
-        <div style="font-size:0.82rem; font-weight:700; margin-bottom:4px;">Overall Present Scripts (Total: ${data.grandPresent} / ${data.grandTotal})</div>
-        <div style="margin-bottom:6px;">${clsPills}</div>
-        <div style="font-size:0.78rem; color:var(--muted); margin-bottom:3px;">Division-wise Present:</div>
-        <div>${divPills}</div>
-      </div>`;
+      document.getElementById("paperOverallConsolidation").innerHTML = `
+        <div class="div-consol-box" style="margin:0;">
+          <div style="font-size:0.84rem; font-weight:700; margin-bottom:4px; color:var(--success);">✓ All Rooms Confirmed — Overall Present Scripts (Total: ${data.grandPresent} / ${data.grandTotal})</div>
+          <div style="margin-bottom:6px;">${clsPills}</div>
+          <div style="font-size:0.78rem; color:var(--muted); margin-bottom:3px;">Division-wise Present:</div>
+          <div>${divPills}</div>
+        </div>`;
+    } else {
+      document.getElementById("paperOverallConsolidation").innerHTML = `
+        <div class="alert alert-warn" style="margin:0;">
+          <b>Confirmation Pending</b> — Overall present count will appear once all rooms confirm attendance (<b>${confirmedCount} of ${data.rooms.length}</b> rooms confirmed).
+        </div>`;
+    }
 
     let html = `<table><thead><tr><th>Room &amp; State</th><th>Class-wise Present</th><th>Division-wise Present</th></tr></thead><tbody>`;
     data.rooms.forEach(r => {
-      const stBadge = r.state === "Confirmed"
-        ? `<span class="badge badge-lock">Confirmed</span>`
-        : (r.state === "Draft" ? `<span class="badge badge-ok">Draft</span>` : `<span class="badge badge-pend">Pending*</span>`);
-      const clsHtml = Object.keys(r.clsMap).sort((a,b)=>a-b).map(c =>
-        `<span class="pill-tag pill-tag-blue">Cl ${c}: ${r.clsMap[c].present}/${r.clsMap[c].total}</span>`
-      ).join("");
-      const divHtml = sortDivKeys(Object.keys(r.divMap)).map(d =>
-        `<span class="pill-tag pill-tag-green">${d}: ${r.divMap[d].present}</span>`
-      ).join("");
-      html += `<tr>
-        <td><b>${r.room}</b><div class="small-muted">${r.invigCode} • Pres: <b>${r.present}</b></div>${stBadge}</td>
-        <td>${clsHtml}</td>
-        <td>${divHtml}</td>
-      </tr>`;
+      if (r.state === "Confirmed") {
+        const clsHtml = Object.keys(r.clsMap).sort((a,b)=>a-b).map(c =>
+          `<span class="pill-tag pill-tag-blue">Cl ${c}: ${r.clsMap[c].present}/${r.clsMap[c].total}</span>`
+        ).join("");
+        const divHtml = sortDivKeys(Object.keys(r.divMap)).map(d =>
+          `<span class="pill-tag pill-tag-green">${d}: ${r.divMap[d].present}</span>`
+        ).join("");
+        html += `<tr>
+          <td><b>${r.room}</b><div class="small-muted">${r.invigCode} • Pres: <b>${r.present}</b></div><span class="badge badge-lock">Confirmed</span></td>
+          <td>${clsHtml}</td>
+          <td>${divHtml}</td>
+        </tr>`;
+      } else {
+        html += `<tr>
+          <td><b>${r.room}</b><div class="small-muted">${r.invigCode}</div><span class="badge badge-pend">Confirmation Pending</span></td>
+          <td colspan="2" class="small-muted" style="vertical-align:middle;"><i>Confirmation Pending</i></td>
+        </tr>`;
+      }
     });
-    html += `</tbody></table><p class="small-muted" style="margin-top:6px;">*Pending rooms show full eligible strength until the invigilator marks absentees.</p>`;
+    html += `</tbody></table>`;
     roomTable.innerHTML = html;
   }
 
