@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Exam Duty & Attendance Manager</title>
+  <title>Exam Portal SHSV</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <style>
@@ -205,6 +205,14 @@
     .div-list-row:last-child { border-bottom: none; }
     .div-list-row .dname { font-weight: 800; color: var(--primary); min-width: 54px; }
     .div-list-row .dnums { font-weight: 700; }
+    .div-list-row.total-row {
+      background: #eff6ff;
+      font-weight: 800;
+      border-top: 2px solid #93c5fd;
+    }
+    .toast-bar.toast-saved {
+      background: #16a34a;
+    }
     .duty-item.duty-active {
       background: #eff6ff;
       border: 2px solid var(--primary);
@@ -573,8 +581,8 @@
 
 <header id="appHeader">
   <div>
-    <h1>Exam Duty & Attendance</h1>
-    <div class="sub">Dec 2026 Examination Portal (901 Students)</div>
+    <h1>Exam Portal SHSV</h1>
+    <div class="sub">Designed &amp; Developed by GRR</div>
   </div>
   <div class="header-actions">
     <button id="syncBtn" class="sync-pill" onclick="syncFromCloud(true)">🔄 Sync</button>
@@ -662,19 +670,13 @@
             🔒 Attendance Confirmed &amp; Locked. Editing is disabled.
           </div>
 
-          <div class="stats-grid">
-            <div class="stat-box"><div class="num" id="attTotal">0</div><div class="lbl">Total</div></div>
-            <div class="stat-box"><div class="num" style="color:var(--success);" id="attPresent">0</div><div class="lbl">Present</div></div>
-            <div class="stat-box"><div class="num" style="color:var(--danger);" id="attAbsent">0</div><div class="lbl">Absent</div></div>
-          </div>
-
-          <!-- Live Division-wise Present Strength Consolidation (List View) -->
+          <!-- Top: Class-wise Present Consolidation (8, 9, 10 & Total) -->
           <div class="div-consol-box">
             <div class="between">
-              <strong style="font-size:0.94rem;">Division-wise Present Strength</strong>
+              <strong style="font-size:0.94rem;">Class-wise Present Strength</strong>
               <span class="small-muted">Live count</span>
             </div>
-            <div class="div-list-view" id="roomDivConsolidation"></div>
+            <div class="div-list-view" id="roomClassConsolidation"></div>
           </div>
 
           <div class="class-tabs" id="classFilterTabs"></div>
@@ -685,6 +687,16 @@
             <button class="btn btn-warning" onclick="saveAttendance(false)">Save (Draft)</button>
             <button class="btn btn-success" onclick="saveAttendance(true)">Confirm &amp; Lock</button>
           </div>
+
+          <!-- Bottom: Division-wise Present Strength Consolidation (below Save / Confirm) -->
+          <div class="div-consol-box" style="margin-top:12px;">
+            <div class="between">
+              <strong style="font-size:0.94rem;">Division-wise Present Strength</strong>
+              <span class="small-muted">Live count</span>
+            </div>
+            <div class="div-list-view" id="roomDivConsolidation"></div>
+          </div>
+
           <button class="btn btn-outline" style="width:100%; margin-top:8px;" onclick="openRoomPDFPage(activeSessionKey, activeRoom)">📄 View / Generate Room A4 PDF</button>
         </div>
       </div>
@@ -1234,9 +1246,10 @@
   }
 
   let toastTimer = null;
-  function showToast(msg, durationMs) {
+  function showToast(msg, durationMs, isSaved) {
     const el = document.getElementById("toastBar");
     el.textContent = msg;
+    el.classList.toggle("toast-saved", Boolean(isSaved));
     el.classList.remove("hidden");
     clearTimeout(toastTimer);
     if (durationMs !== 0) {
@@ -1308,9 +1321,12 @@
   }
 
   async function postToCloud(payload) {
-    if (!isCloudConfigured()) return { ok: true, localOnly: true };
+    if (!isCloudConfigured()) {
+      showToast("✓ Saved!", 2500, true);
+      return { ok: true, localOnly: true };
+    }
     setSyncPill("⏳ Saving...");
-    showToast("Saving to Google Sheets...", 0);
+    showToast("Saving...", 0);
     try {
       const res = await fetch(SCRIPT_URL, {
         method: "POST",
@@ -1320,7 +1336,7 @@
       const data = await res.json();
       if (!data || !data.ok) throw new Error(data && data.error ? data.error : "Save failed");
       setSyncPill("☁️ Synced");
-      showToast("Saved to Google Sheets!");
+      showToast("✓ Saved!", 2600, true);
       return data;
     } catch (err) {
       console.error("Cloud save error:", err);
@@ -1580,22 +1596,22 @@
             const liveLabel = unlockedByChief ? "🔓 RE-OPENED BY CHIEF" : "🟢 LIVE NOW";
             statusTag = `<span class="badge badge-ok">${liveLabel}</span> `;
             if (rec) {
-              statusTag += `<span class="badge badge-blue">Draft (${rec.present}/${rec.total})</span>`;
+              statusTag += `<span class="badge badge-blue">Draft • Present: ${rec.present}/${rec.total}</span>`;
               btnHtml = `<button class="btn btn-sm btn-primary" style="width:auto;" onclick="openAttendance('${sessionKey}','${room}')">Edit</button>`;
             } else {
-              statusTag += `<span class="badge badge-pend">Pending (${eligibleCount})</span>`;
+              statusTag += `<span class="badge badge-pend">Pending • Number of Students: ${eligibleCount}</span>`;
               btnHtml = `<button class="btn btn-sm btn-primary" style="width:auto;" onclick="openAttendance('${sessionKey}','${room}')">Mark</button>`;
             }
           } else if (isLocked) {
             cardClass = "duty-inactive";
             const presText = rec ? `${rec.present}/${rec.total}` : `${eligibleCount}/${eligibleCount}`;
-            statusTag = `<span class="badge badge-lock">🔒 Confirmed (${presText})</span>`;
+            statusTag = `<span class="badge badge-lock">🔒 Confirmed • Present: ${presText}</span>`;
             btnHtml = `<button class="btn btn-sm btn-outline" style="width:auto;" onclick="openAttendance('${sessionKey}','${room}')">View</button>`;
           } else {
             // Upcoming
             cardClass = "duty-inactive";
             const timeHint = sess === "FN" ? "10:00 AM" : "2:00 PM";
-            statusTag = `<span class="badge badge-gray">Starts ${timeHint} (${eligibleCount})</span>`;
+            statusTag = `<span class="badge badge-gray">Starts ${timeHint} • Number of Students: ${eligibleCount}</span>`;
             btnHtml = `<button class="btn btn-sm btn-outline" style="width:auto;" disabled>Inactive</button>`;
           }
 
@@ -1731,11 +1747,35 @@
     container.innerHTML = html;
     const total = allList.length;
     const absent = tempAbsentSet.size;
-    document.getElementById("attTotal").textContent = total;
-    document.getElementById("attAbsent").textContent = absent;
-    document.getElementById("attPresent").textContent = total - absent;
+    const present = total - absent;
 
-    // Render live division-wise present strength consolidation (compact list view)
+    // Render live Class-wise Present Strength Consolidation (8, 9, 10 & Total) at top
+    const clsMap = {};
+    allList.forEach(s => {
+      if (!clsMap[s.cls]) clsMap[s.cls] = { total: 0, present: 0, absent: 0 };
+      clsMap[s.cls].total++;
+      if (tempAbsentSet.has(s.roll)) clsMap[s.cls].absent++;
+      else clsMap[s.cls].present++;
+    });
+    const clsRowsHtml = [8, 9, 10].filter(c => clsMap[c]).map(c => {
+      const st = clsMap[c];
+      const absTag = st.absent
+        ? `<span style="color:var(--danger);font-weight:700;">Absent: ${st.absent}</span>`
+        : `<span style="color:var(--success);font-weight:600;">All Present</span>`;
+      return `<div class="div-list-row">
+        <span class="dname">Class ${c}</span>
+        <span class="dnums">Present: <span style="color:var(--success);">${st.present}</span> / ${st.total}</span>
+        <span>${absTag}</span>
+      </div>`;
+    }).join("");
+    const totalRowHtml = `<div class="div-list-row total-row">
+      <span class="dname" style="color:var(--text);">Total</span>
+      <span class="dnums">Present: <span style="color:var(--success);">${present}</span> / ${total}</span>
+      <span style="color:${absent ? "var(--danger)" : "var(--success)"};">Absent: ${absent}</span>
+    </div>`;
+    document.getElementById("roomClassConsolidation").innerHTML = clsRowsHtml + totalRowHtml;
+
+    // Render live division-wise present strength consolidation (compact list view) at bottom
     const divMap = computeDivisionStats(allList, tempAbsentSet);
     const divKeys = sortDivKeys(Object.keys(divMap));
     const consolEl = document.getElementById("roomDivConsolidation");
@@ -1792,7 +1832,8 @@
     attendanceDB[attKey] = record;
     if (confirmLock) delete chiefResetUnlocked[attKey];
     saveState();
-    alert(confirmLock ? "Attendance Confirmed & Locked!" : "Attendance saved as Draft. You can edit it until you confirm.");
+    showToast("✓ Saved!", 2600, true);
+    alert(confirmLock ? "Saved! Attendance Confirmed & Locked." : "Saved! Attendance saved as Draft. You can edit it until you confirm.");
     closeAttendanceView();
     renderInvigDuties();
   }
