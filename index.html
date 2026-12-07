@@ -461,12 +461,6 @@
       font-weight: 800;
       border-top: 2px solid #1e3a8a;
     }
-    .a4-page.a4-landscape {
-      width: 297mm;
-      min-height: 210mm;
-      padding: 10mm 10mm;
-    }
-
     /* ==================== IN-APP A4 PDF VIEWER PAGE ==================== */
     #pdf-preview-page {
       position: fixed;
@@ -501,6 +495,7 @@
       flex-direction: column;
       align-items: center;
       gap: 16px;
+      overflow-x: auto;
     }
     .a4-page {
       width: 210mm;
@@ -508,55 +503,68 @@
       min-height: 297mm;
       background: #fff;
       color: #000;
-      padding: 14mm 12mm;
+      padding: 10mm 10mm;
       box-shadow: 0 6px 24px rgba(0,0,0,0.35);
       border-radius: 2px;
-      font-size: 11px;
-      line-height: 1.4;
+      font-size: 10px;
+      line-height: 1.35;
+      box-sizing: border-box;
+    }
+    .a4-page.a4-landscape {
+      width: 297mm;
+      max-width: 100%;
+      min-height: 210mm;
+      padding: 8mm 8mm;
+      font-size: 9.5px;
     }
     @media (max-width: 820px) {
-      .a4-page {
+      .a4-page, .a4-page.a4-landscape {
         width: 100%;
         min-height: auto;
-        padding: 14px 10px;
-        font-size: 10.5px;
+        padding: 12px 8px;
+        font-size: 9.5px;
       }
     }
     .a4-header {
       text-align: center;
       border-bottom: 2px solid #1e3a8a;
-      padding-bottom: 8px;
-      margin-bottom: 10px;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
     }
     .a4-header h2 {
-      font-size: 15px;
+      font-size: 14px;
       color: #1e3a8a;
-      letter-spacing: 0.4px;
-      margin-bottom: 4px;
+      letter-spacing: 0.3px;
+      margin-bottom: 3px;
     }
     .a4-meta-grid {
       display: flex;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 6px;
-      font-size: 10.5px;
+      font-size: 9.5px;
       background: #f8fafc;
       border: 1px solid #cbd5e1;
-      padding: 6px 10px;
+      padding: 5px 8px;
       border-radius: 4px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     .a4-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 10px;
+      table-layout: fixed;
+      font-size: 9.2px;
       margin-top: 6px;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
     }
     .a4-table th, .a4-table td {
       border: 1px solid #94a3b8;
-      padding: 5px 6px;
+      padding: 4px 5px;
       text-align: left;
       vertical-align: top;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
     }
     .a4-table th {
       background: #1e3a8a;
@@ -592,10 +600,7 @@
       text-align: center;
     }
 
-    @page {
-      size: A4 portrait;
-      margin: 12mm;
-    }
+
     @media print {
       body * { visibility: hidden; }
       #pdf-preview-page, #pdf-preview-page * { visibility: visible; }
@@ -617,6 +622,7 @@
       .a4-table tr { page-break-inside: avoid; }
     }
   </style>
+  <style id="dynamicPageOrientation">@page { size: A4 portrait; margin: 10mm; }</style>
 </head>
 <body>
 
@@ -2255,10 +2261,17 @@
   /* ======================== IN-APP A4 PDF PAGES ======================== */
   function showPDFPage(title, a4Html, meta) {
     currentPDFMeta = meta;
+    const isLandscape = Boolean(meta && meta.landscape);
     document.getElementById("pdfToolbarTitle").textContent = title;
     const sheetEl = document.getElementById("a4SheetContent");
-    sheetEl.classList.toggle("a4-landscape", Boolean(meta && meta.landscape));
+    sheetEl.classList.toggle("a4-landscape", isLandscape);
     sheetEl.innerHTML = a4Html;
+    const dynStyle = document.getElementById("dynamicPageOrientation");
+    if (dynStyle) {
+      dynStyle.textContent = isLandscape
+        ? "@page { size: A4 landscape; margin: 8mm; }"
+        : "@page { size: A4 portrait; margin: 10mm; }";
+    }
     document.getElementById("appHeader").classList.add("hidden");
     document.getElementById("appMain").classList.add("hidden");
     document.getElementById("appBottomNav").classList.add("hidden");
@@ -2278,13 +2291,16 @@
     const key = `${date}|${sess}`;
     const nowStr = new Date().toLocaleString();
     let grandTotal = 0, grandPresent = 0, grandAbsent = 0;
+    let activeRooms = 0, confirmedRooms = 0;
     let rowsHtml = "";
 
     ROOMS.forEach(room => {
       const tCode = schedule[key][room];
       if (!tCode) return;
+      activeRooms++;
       const rec = attendanceDB[`${key}|${room}`];
-      if (rec) {
+      if (rec && rec.confirmed) {
+        confirmedRooms++;
         grandTotal += rec.total;
         grandPresent += rec.present;
         grandAbsent += rec.absent;
@@ -2294,24 +2310,41 @@
         rowsHtml += `<tr>
           <td><b>${room}</b></td>
           <td>${tCode} — ${getInvigName(tCode)}</td>
-          <td>${rec.confirmed ? "Confirmed" : "Draft"}</td>
+          <td style="text-align:center;">Confirmed</td>
           <td style="text-align:center;">${rec.total}</td>
           <td style="text-align:center;" class="a4-present-text">${rec.present}</td>
           <td style="text-align:center;" class="a4-absent-text">${rec.absent}</td>
           <td>${absList}</td>
         </tr>`;
       } else {
+        const stateLabel = rec ? "Draft (Unconfirmed)" : "Not Marked";
         rowsHtml += `<tr>
           <td><b>${room}</b></td>
           <td>${tCode} — ${getInvigName(tCode)}</td>
-          <td>Pending</td>
+          <td style="text-align:center;color:#92400e;">${stateLabel}</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
-          <td>-</td>
+          <td style="color:#64748b;">No students (Confirmation Pending)</td>
         </tr>`;
       }
     });
+
+    const totalRowHtml = confirmedRooms > 0
+      ? `<tr class="a4-total-row">
+          <td colspan="3">GRAND TOTAL (Confirmed: ${confirmedRooms}/${activeRooms})</td>
+          <td style="text-align:center;">${grandTotal}</td>
+          <td style="text-align:center;">${grandPresent}</td>
+          <td style="text-align:center;">${grandAbsent}</td>
+          <td></td>
+        </tr>`
+      : `<tr class="a4-total-row">
+          <td colspan="3">GRAND TOTAL (Confirmed: 0/${activeRooms})</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
+          <td>No rooms confirmed yet</td>
+        </tr>`;
 
     const a4Html = `
       <div class="a4-header">
@@ -2322,29 +2355,24 @@
         <div><b>Exam Date:</b> ${date}</div>
         <div><b>Session:</b> ${sess}</div>
         <div><b>${formatSessionClasses(key)}</b></div>
+        <div><b>Confirmed Rooms:</b> ${confirmedRooms}/${activeRooms}</div>
         <div><b>Generated:</b> ${nowStr}</div>
       </div>
       <table class="a4-table">
         <thead>
           <tr>
-            <th style="width:12%;">Room</th>
-            <th style="width:22%;">Invigilator</th>
-            <th style="width:10%;">State</th>
+            <th style="width:11%;">Room</th>
+            <th style="width:21%;">Invigilator</th>
+            <th style="width:13%;text-align:center;">State</th>
             <th style="width:7%;text-align:center;">Tot</th>
             <th style="width:7%;text-align:center;">Pres</th>
             <th style="width:7%;text-align:center;">Abs</th>
-            <th style="width:35%;">Absentees</th>
+            <th style="width:34%;">Absentees</th>
           </tr>
         </thead>
         <tbody>
           ${rowsHtml}
-          <tr class="a4-total-row">
-            <td colspan="3">GRAND TOTAL</td>
-            <td style="text-align:center;">${grandTotal}</td>
-            <td style="text-align:center;">${grandPresent}</td>
-            <td style="text-align:center;">${grandAbsent}</td>
-            <td></td>
-          </tr>
+          ${totalRowHtml}
         </tbody>
       </table>
       <div class="a4-footer">
@@ -2352,36 +2380,53 @@
         <div class="a4-sign-line">Exam Chief</div>
       </div>`;
 
-    showPDFPage(`A4 Report: ${date} (${sess})`, a4Html, { type: "session", date, sess, key });
+    showPDFPage(`A4 Report: ${date} (${sess})`, a4Html, { type: "session", date, sess, key, landscape: false });
   }
 
   function openRoomPDFPage(sessionKey, room) {
     const [date, sess] = sessionKey.split("|");
     const rec = attendanceDB[`${sessionKey}|${room}`];
-    const list = getEligibleStudents(sessionKey, room);
-    const absSet = new Set(rec ? rec.absentees.map(a => a.roll) : []);
+    const isConfirmed = Boolean(rec && rec.confirmed);
     const tCode = schedule[sessionKey][room] || "";
-    const presentCount = list.length - absSet.size;
-    const absentCount = absSet.size;
     const nowStr = new Date().toLocaleString();
 
-    const divMap = computeDivisionStats(list, absSet);
-    const divKeys = sortDivKeys(Object.keys(divMap));
-    const divSummaryStr = divKeys.map(d => `${d}: ${divMap[d].present}/${divMap[d].total}`).join("  |  ");
+    let statusText = "Not Marked";
+    let countsHtml = `<b>Total:</b> - | <b>Present:</b> - | <b>Absent:</b> -`;
+    let divBannerHtml = `<div style="font-size:9.5px; margin-bottom:8px; padding:5px 8px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px;">
+      <b>Attendance Status:</b> Confirmation Pending — No student attendance is shown until marked and confirmed by the invigilator.
+    </div>`;
+    let rowsHtml = `<tr><td colspan="7" style="text-align:center; padding:16px; color:#64748b;"><b>No students to display</b> — Attendance for ${room} has not been marked and confirmed yet.</td></tr>`;
 
-    let rowsHtml = "";
-    list.forEach((s, idx) => {
-      const isAbs = absSet.has(s.roll);
-      rowsHtml += `<tr>
-        <td style="text-align:center;">${idx + 1}</td>
-        <td style="text-align:center;">${s.div}</td>
-        <td><b>${s.name}</b></td>
-        <td style="text-align:center;">${s.gn}</td>
-        <td>${s.med}</td>
-        <td>${s.lan}</td>
-        <td style="text-align:center;" class="${isAbs ? "a4-absent-text" : "a4-present-text"}">${isAbs ? "ABSENT" : "PRESENT"}</td>
-      </tr>`;
-    });
+    if (isConfirmed) {
+      const list = getEligibleStudents(sessionKey, room);
+      const absSet = new Set(rec.absentees.map(a => a.roll));
+      const presentCount = list.length - absSet.size;
+      const absentCount = absSet.size;
+      statusText = "Confirmed";
+      countsHtml = `<b>Total:</b> ${list.length} | <b>Present:</b> ${presentCount} | <b>Absent:</b> ${absentCount}`;
+
+      const divMap = computeDivisionStats(list, absSet);
+      const divKeys = sortDivKeys(Object.keys(divMap));
+      const divSummaryStr = divKeys.map(d => `${d}: ${divMap[d].present}/${divMap[d].total}`).join("  |  ");
+      divBannerHtml = `<div style="font-size:9.5px; margin-bottom:8px; padding:5px 8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:4px;">
+        <b>Division-wise Present Strength:</b> ${divSummaryStr}
+      </div>`;
+
+      rowsHtml = list.map((s, idx) => {
+        const isAbs = absSet.has(s.roll);
+        return `<tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td style="text-align:center;">${s.div}</td>
+          <td><b>${s.name}</b></td>
+          <td style="text-align:center;">${s.gn}</td>
+          <td>${s.med}</td>
+          <td>${s.lan}</td>
+          <td style="text-align:center;" class="${isAbs ? "a4-absent-text" : "a4-present-text"}">${isAbs ? "ABSENT" : "PRESENT"}</td>
+        </tr>`;
+      }).join("");
+    } else if (rec) {
+      statusText = "Draft (Unconfirmed)";
+    }
 
     const a4Html = `
       <div class="a4-header">
@@ -2392,23 +2437,21 @@
         <div><b>Date:</b> ${date} (${sess})</div>
         <div><b>${formatSessionClasses(sessionKey)}</b></div>
         <div><b>Invigilator:</b> ${tCode ? `${tCode} — ${getInvigName(tCode)}` : "Unassigned"}</div>
-        <div><b>Status:</b> ${rec ? (rec.confirmed ? "Confirmed" : "Draft") : "Not Marked"}</div>
-        <div><b>Total:</b> ${list.length} | <b>Present:</b> ${presentCount} | <b>Absent:</b> ${absentCount}</div>
+        <div><b>Status:</b> ${statusText}</div>
+        <div>${countsHtml}</div>
         <div><b>Generated:</b> ${nowStr}</div>
       </div>
-      <div style="font-size:10px; margin-bottom:8px; padding:5px 8px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:4px;">
-        <b>Division-wise Present Strength:</b> ${divSummaryStr}
-      </div>
+      ${divBannerHtml}
       <table class="a4-table">
         <thead>
           <tr>
             <th style="width:6%;text-align:center;">Sl</th>
-            <th style="width:9%;text-align:center;">Div</th>
+            <th style="width:8%;text-align:center;">Div</th>
             <th style="width:36%;">Student Name</th>
-            <th style="width:7%;text-align:center;">GN</th>
-            <th style="width:14%;">Medium</th>
-            <th style="width:14%;">Language</th>
-            <th style="width:14%;text-align:center;">Status</th>
+            <th style="width:6%;text-align:center;">GN</th>
+            <th style="width:15%;">Medium</th>
+            <th style="width:16%;">Language</th>
+            <th style="width:13%;text-align:center;">Status</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -2418,7 +2461,7 @@
         <div class="a4-sign-line">Exam Chief</div>
       </div>`;
 
-    showPDFPage(`A4 Room Sheet: ${room}`, a4Html, { type: "room", sessionKey, room, date, sess });
+    showPDFPage(`A4 Room Sheet: ${room}`, a4Html, { type: "room", sessionKey, room, date, sess, landscape: false });
   }
 
   function openPaperReceiptPDFPage(date, sess) {
@@ -2436,8 +2479,8 @@
         const divStr = sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", ");
         roomRowsHtml += `<tr>
           <td><b>${r.room}</b></td>
-          <td>${r.invigCode}</td>
-          <td>Confirmed</td>
+          <td style="text-align:center;">${r.invigCode}</td>
+          <td style="text-align:center;">Confirmed</td>
           <td style="text-align:center; font-weight:700;" class="a4-present-text">${r.present}</td>
           <td>${clsStr}</td>
           <td>${divStr}</td>
@@ -2446,8 +2489,8 @@
       } else {
         roomRowsHtml += `<tr>
           <td><b>${r.room}</b></td>
-          <td>${r.invigCode}</td>
-          <td>Confirmation Pending</td>
+          <td style="text-align:center;">${r.invigCode}</td>
+          <td style="text-align:center;color:#92400e;">Confirmation Pending</td>
           <td style="text-align:center;">-</td>
           <td colspan="2" style="text-align:center; color:#64748b;">Confirmation Pending</td>
           <td></td>
@@ -2456,11 +2499,11 @@
     });
 
     const overallBoxHtml = allConfirmed
-      ? `<div style="font-size:10px; margin-bottom:8px; padding:6px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:4px;">
+      ? `<div style="font-size:9.5px; margin-bottom:8px; padding:6px 8px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:4px;">
           <div><b>Class-wise Total Present:</b> ${Object.keys(data.overallCls).sort((a,b)=>a-b).map(c => `Class ${c}: ${data.overallCls[c].present} / ${data.overallCls[c].total}`).join("   |   ")}</div>
           <div style="margin-top:3px;"><b>Division-wise Total Present:</b> ${sortDivKeys(Object.keys(data.overallDiv)).map(d => `${d}: ${data.overallDiv[d].present}`).join("  •  ")}</div>
         </div>`
-      : `<div style="font-size:10px; margin-bottom:8px; padding:6px 8px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px;">
+      : `<div style="font-size:9.5px; margin-bottom:8px; padding:6px 8px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px;">
           <b>Overall Present:</b> Confirmation Pending (${confirmedCount} of ${data.rooms.length} rooms confirmed)
         </div>`;
 
@@ -2478,23 +2521,24 @@
 
     const a4Html = `
       <div class="a4-header">
-        <h2>ANSWER PAPER RECEIPT CONSOLIDATION (A4)</h2>
+        <h2>ANSWER PAPER RECEIPT CONSOLIDATION (A4 LANDSCAPE)</h2>
         <div>Room-wise Present Strength by Class &amp; Division</div>
       </div>
       <div class="a4-meta-grid">
         <div><b>Exam Date:</b> ${date}</div>
         <div><b>Session:</b> ${sess}</div>
         <div><b>${formatSessionClasses(key)}</b></div>
+        <div><b>Confirmed:</b> ${confirmedCount}/${data.rooms.length}</div>
         <div><b>Generated:</b> ${nowStr}</div>
       </div>
       ${overallBoxHtml}
       <table class="a4-table">
         <thead>
           <tr>
-            <th style="width:11%;">Room</th>
-            <th style="width:8%;">Invig.</th>
-            <th style="width:10%;">State</th>
-            <th style="width:8%;text-align:center;">Pres.</th>
+            <th style="width:10%;">Room</th>
+            <th style="width:7%;text-align:center;">Invig.</th>
+            <th style="width:13%;text-align:center;">State</th>
+            <th style="width:7%;text-align:center;">Pres.</th>
             <th style="width:20%;">Class-wise Present</th>
             <th style="width:33%;">Division-wise Present</th>
             <th style="width:10%;">Recd. Sign</th>
@@ -2510,101 +2554,183 @@
         <div class="a4-sign-line">Exam Chief</div>
       </div>`;
 
-    showPDFPage(`A4 Paper Receipt: ${date} (${sess})`, a4Html, { type: "papers", date, sess, key });
+    showPDFPage(`A4 Paper Receipt: ${date} (${sess})`, a4Html, { type: "papers", date, sess, key, landscape: true });
+  }
+
+  function addJsPDFFooter(doc, leftLabel, rightLabel) {
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    let y = (doc.lastAutoTable && doc.lastAutoTable.finalY ? doc.lastAutoTable.finalY : 40) + 18;
+    if (y > pageH - 16) {
+      doc.addPage();
+      y = 25;
+    }
+    doc.setDrawColor(51, 65, 85);
+    doc.setLineWidth(0.3);
+    doc.line(14, y, 64, y);
+    doc.line(pageW - 64, y, pageW - 14, y);
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(leftLabel, 39, y + 4.5, { align: "center" });
+    doc.text(rightLabel, pageW - 39, y + 4.5, { align: "center" });
   }
 
   function downloadCurrentA4PDF() {
     if (!currentPDFMeta) return;
     const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const isLand = Boolean(currentPDFMeta.landscape);
+    const doc = new jsPDF({ orientation: isLand ? "landscape" : "portrait", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const centerX = pageW / 2;
+    const nowStr = new Date().toLocaleString();
 
     if (currentPDFMeta.type === "session") {
       const { date, sess, key } = currentPDFMeta;
-      doc.setFontSize(14);
-      doc.text(`EXAMINATION ATTENDANCE REPORT`, 105, 15, { align: "center" });
-      doc.setFontSize(9.5);
-      doc.text(`Date: ${date}   |   Session: ${sess}   |   ${formatSessionClasses(key)}   |   Generated: ${new Date().toLocaleString()}`, 105, 22, { align: "center" });
-
       const body = [];
       let grandTotal = 0, grandPresent = 0, grandAbsent = 0;
+      let activeRooms = 0, confirmedRooms = 0;
 
       ROOMS.forEach(room => {
         const tCode = schedule[key][room];
         if (!tCode) return;
+        activeRooms++;
         const rec = attendanceDB[`${key}|${room}`];
-        if (rec) {
+        if (rec && rec.confirmed) {
+          confirmedRooms++;
           grandTotal += rec.total;
           grandPresent += rec.present;
           grandAbsent += rec.absent;
           const absList = rec.absentees.length
             ? rec.absentees.map(a => `${a.name} (${a.div})`).join(", ")
             : "Nil";
-          body.push([room, `${tCode} - ${getInvigName(tCode)}`, rec.confirmed ? "Confirmed" : "Draft", rec.total, rec.present, rec.absent, absList]);
+          body.push([room, `${tCode} - ${getInvigName(tCode)}`, "Confirmed", rec.total, rec.present, rec.absent, absList]);
         } else {
-          body.push([room, `${tCode} - ${getInvigName(tCode)}`, "Pending", "-", "-", "-", "-"]);
+          const stateLabel = rec ? "Draft (Unconfirmed)" : "Not Marked";
+          body.push([room, `${tCode} - ${getInvigName(tCode)}`, stateLabel, "-", "-", "-", "No students (Confirmation Pending)"]);
         }
       });
 
-      body.push(["TOTAL", "", "", grandTotal, grandPresent, grandAbsent, ""]);
+      if (confirmedRooms > 0) {
+        body.push([`GRAND TOTAL (${confirmedRooms}/${activeRooms})`, "", "", grandTotal, grandPresent, grandAbsent, ""]);
+      } else {
+        body.push([`GRAND TOTAL (0/${activeRooms})`, "", "", "-", "-", "-", "No rooms confirmed yet"]);
+      }
+
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text("EXAMINATION ATTENDANCE REPORT (A4)", centerX, 13, { align: "center" });
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Date: ${date}  |  Session: ${sess}  |  ${formatSessionClasses(key)}  |  Confirmed: ${confirmedRooms}/${activeRooms}  |  Generated: ${nowStr}`, centerX, 19, { align: "center" });
 
       doc.autoTable({
-        startY: 27,
+        startY: 23,
         head: [["Room", "Invigilator", "State", "Tot", "Pres", "Abs", "Absentees"]],
         body,
-        styles: { fontSize: 8, cellPadding: 2 },
-        headStyles: { fillColor: [30, 58, 138] },
-        margin: { left: 12, right: 12 }
+        theme: "grid",
+        styles: { fontSize: 7.5, cellPadding: 1.8, overflow: "linebreak" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+        columnStyles: {
+          0: { cellWidth: 20 }, 1: { cellWidth: 38 }, 2: { cellWidth: 24, halign: "center" },
+          3: { cellWidth: 12, halign: "center" }, 4: { cellWidth: 12, halign: "center" },
+          5: { cellWidth: 12, halign: "center" }, 6: { cellWidth: "auto" }
+        },
+        margin: { left: 10, right: 10 },
+        didParseCell: function(hookData) {
+          if (hookData.section === "body" && hookData.row.index === body.length - 1) {
+            hookData.cell.styles.fontStyle = "bold";
+            hookData.cell.styles.fillColor = [219, 234, 254];
+          }
+        }
       });
 
+      addJsPDFFooter(doc, "Exam Coordinator", "Exam Chief");
       doc.save(`Exam_Attendance_${date.replace(/[\/\s]/g, "_")}_${sess}_A4.pdf`);
+
     } else if (currentPDFMeta.type === "room") {
       const { sessionKey, room, date, sess } = currentPDFMeta;
       const rec = attendanceDB[`${sessionKey}|${room}`];
-      const list = getEligibleStudents(sessionKey, room);
-      const absSet = new Set(rec ? rec.absentees.map(a => a.roll) : []);
-      const divMap = computeDivisionStats(list, absSet);
-      const divSummaryStr = sortDivKeys(Object.keys(divMap)).map(d => `${d}: ${divMap[d].present}/${divMap[d].total}`).join(" | ");
+      const isConfirmed = Boolean(rec && rec.confirmed);
+      const tCode = schedule[sessionKey][room] || "";
+      const invigStr = tCode ? `${tCode} - ${getInvigName(tCode)}` : "Unassigned";
 
-      doc.setFontSize(14);
-      doc.text(`ROOM ATTENDANCE SHEET — ${room}`, 105, 15, { align: "center" });
-      doc.setFontSize(9);
-      doc.text(`Date: ${date} | Session: ${sess} | ${formatSessionClasses(sessionKey)} | Invigilator: ${getInvigName(schedule[sessionKey][room])}`, 105, 21, { align: "center" });
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text(`ROOM ATTENDANCE SHEET — ${room}`, centerX, 13, { align: "center" });
       doc.setFontSize(8.5);
-      doc.text(`Division Present: ${divSummaryStr}`, 105, 26, { align: "center" });
+      doc.setTextColor(15, 23, 42);
 
-      const rows = list.map((s, idx) => [idx + 1, s.div, s.name, s.gn, s.med, s.lan, absSet.has(s.roll) ? "ABSENT" : "PRESENT"]);
+      let rows = [];
+      let subLine = "";
+      if (isConfirmed) {
+        const list = getEligibleStudents(sessionKey, room);
+        const absSet = new Set(rec.absentees.map(a => a.roll));
+        const presentCount = list.length - absSet.size;
+        const absentCount = absSet.size;
+        const divMap = computeDivisionStats(list, absSet);
+        const divSummaryStr = sortDivKeys(Object.keys(divMap)).map(d => `${d}: ${divMap[d].present}/${divMap[d].total}`).join(" | ");
+        doc.text(`Date: ${date} (${sess}) | ${formatSessionClasses(sessionKey)} | Invigilator: ${invigStr} | Status: Confirmed`, centerX, 19, { align: "center" });
+        subLine = `Total: ${list.length} | Present: ${presentCount} | Absent: ${absentCount}  —  Division Present: ${divSummaryStr}`;
+        rows = list.map((s, idx) => [idx + 1, s.div, s.name, s.gn, s.med, s.lan, absSet.has(s.roll) ? "ABSENT" : "PRESENT"]);
+      } else {
+        const stLabel = rec ? "Draft (Unconfirmed)" : "Not Marked";
+        doc.text(`Date: ${date} (${sess}) | ${formatSessionClasses(sessionKey)} | Invigilator: ${invigStr} | Status: ${stLabel}`, centerX, 19, { align: "center" });
+        subLine = "Attendance Status: Confirmation Pending — No student attendance is shown until marked and confirmed.";
+        rows = [["-", "-", `No students to display — Attendance for ${room} has not been marked and confirmed yet.`, "-", "-", "-", "-"]];
+      }
+
+      doc.setFontSize(8);
+      doc.text(subLine, centerX, 24.5, { align: "center", maxWidth: pageW - 20 });
+
       doc.autoTable({
-        startY: 30,
+        startY: 29,
         head: [["Sl", "Div", "Student Name", "GN", "Medium", "Language", "Status"]],
         body: rows,
-        styles: { fontSize: 8, cellPadding: 2 },
-        headStyles: { fillColor: [30, 58, 138] },
-        margin: { left: 12, right: 12 }
+        theme: "grid",
+        styles: { fontSize: 7.8, cellPadding: 1.8, overflow: "linebreak" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+        columnStyles: {
+          0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 14, halign: "center" },
+          2: { cellWidth: 68 }, 3: { cellWidth: 10, halign: "center" },
+          4: { cellWidth: 28 }, 5: { cellWidth: 32 }, 6: { cellWidth: 28, halign: "center" }
+        },
+        margin: { left: 10, right: 10 }
       });
 
+      addJsPDFFooter(doc, "Invigilator Signature", "Exam Chief");
       doc.save(`${room.replace(/\s/g, "_")}_${date.replace(/[\/\s]/g, "_")}_${sess}_A4.pdf`);
+
     } else if (currentPDFMeta.type === "papers") {
       const { date, sess, key } = currentPDFMeta;
       const data = computePaperReceiptData(key);
       const confirmedCount = data.rooms.filter(r => r.state === "Confirmed").length;
       const allConfirmed = data.rooms.length > 0 && confirmedCount === data.rooms.length;
 
-      doc.setFontSize(14);
-      doc.text(`ANSWER PAPER RECEIPT CONSOLIDATION`, 105, 15, { align: "center" });
-      doc.setFontSize(9);
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text("ANSWER PAPER RECEIPT CONSOLIDATION (A4 LANDSCAPE)", centerX, 12, { align: "center" });
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
       const totHeaderStr = allConfirmed
         ? `Total Present: ${data.grandPresent}/${data.grandTotal}`
         : `Confirmation Pending (${confirmedCount}/${data.rooms.length} rooms confirmed)`;
-      doc.text(`Date: ${date} | Session: ${sess} | ${formatSessionClasses(key)} | ${totHeaderStr}`, 105, 21, { align: "center" });
+      doc.text(`Date: ${date} | Session: ${sess} | ${formatSessionClasses(key)} | ${totHeaderStr} | Generated: ${nowStr}`, centerX, 17.5, { align: "center" });
+
+      let startY = 22;
+      if (allConfirmed) {
+        const clsTotStr = Object.keys(data.overallCls).sort((a,b)=>a-b).map(c => `Class ${c}: ${data.overallCls[c].present}/${data.overallCls[c].total}`).join(" | ");
+        const divTotStr = sortDivKeys(Object.keys(data.overallDiv)).map(d => `${d}: ${data.overallDiv[d].present}`).join(" • ");
+        doc.setFontSize(7.8);
+        doc.text(`Class-wise Present: ${clsTotStr}`, 10, 22);
+        doc.text(`Division-wise Present: ${divTotStr}`, 10, 26, { maxWidth: pageW - 20 });
+        startY = 31;
+      }
 
       const body = data.rooms.map(r => {
         if (r.state === "Confirmed") {
           return [
-            r.room,
-            r.invigCode,
-            "Confirmed",
-            r.present,
-            Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}`).join(", "),
+            r.room, r.invigCode, "Confirmed", r.present,
+            Object.keys(r.clsMap).sort((a,b)=>a-b).map(c => `Cl ${c}: ${r.clsMap[c].present}/${r.clsMap[c].total}`).join(", "),
             sortDivKeys(Object.keys(r.divMap)).map(d => `${d}: ${r.divMap[d].present}`).join(", "),
             ""
           ];
@@ -2613,75 +2739,114 @@
       });
       body.push(
         allConfirmed
-          ? ["TOTAL", "", "", data.grandPresent, "", `Absent: ${data.grandAbsent}`, ""]
-          : ["TOTAL", "", "", "-", "Confirmation Pending", `${confirmedCount}/${data.rooms.length} rooms confirmed`, ""]
+          ? ["GRAND TOTAL", "", "", data.grandPresent, "", `Total Eligible: ${data.grandTotal} | Absent: ${data.grandAbsent}`, ""]
+          : ["GRAND TOTAL", "", "", "-", "Confirmation Pending", `${confirmedCount}/${data.rooms.length} rooms confirmed`, ""]
       );
 
       doc.autoTable({
-        startY: 26,
-        head: [["Room", "Invig.", "State", "Pres.", "Class-wise Present", "Division-wise Present", "Sign"]],
+        startY,
+        head: [["Room", "Invig.", "State", "Pres.", "Class-wise Present", "Division-wise Present", "Recd. Sign"]],
         body,
-        styles: { fontSize: 7.8, cellPadding: 2 },
-        headStyles: { fillColor: [30, 58, 138] },
-        margin: { left: 10, right: 10 }
+        theme: "grid",
+        styles: { fontSize: 7.8, cellPadding: 1.8, overflow: "linebreak" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+        columnStyles: {
+          0: { cellWidth: 24 }, 1: { cellWidth: 18, halign: "center" }, 2: { cellWidth: 32, halign: "center" },
+          3: { cellWidth: 16, halign: "center" }, 4: { cellWidth: 55 }, 5: { cellWidth: 104 }, 6: { cellWidth: 28 }
+        },
+        margin: { left: 10, right: 10 },
+        didParseCell: function(hookData) {
+          if (hookData.section === "body" && hookData.row.index === body.length - 1) {
+            hookData.cell.styles.fontStyle = "bold";
+            hookData.cell.styles.fillColor = [219, 234, 254];
+          }
+        }
       });
 
+      addJsPDFFooter(doc, "Paper Collection Officer", "Exam Chief");
       doc.save(`Answer_Paper_Receipt_${date.replace(/[\/\s]/g, "_")}_${sess}_A4.pdf`);
+
     } else if (currentPDFMeta.type === "divabs") {
       const { div } = currentPDFMeta;
       const data = collectDivisionAbsenteesAllExams(div);
-      const label = div === "ALL" ? "ALL DIVISIONS" : `DIVISION ${div}`;
+      const label = div === "ALL" ? "ALL DIVISIONS (CONSOLIDATED)" : `DIVISION ${div}`;
 
-      doc.setFontSize(14);
-      doc.text(`DIVISION-WISE ABSENTEES REPORT — ${label}`, 105, 15, { align: "center" });
-      doc.setFontSize(9);
-      doc.text(`All Exams | Total Absences: ${data.totalAbsences} | Unique Students: ${data.uniqueStudents} | Generated: ${new Date().toLocaleString()}`, 105, 21, { align: "center" });
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text(`DIVISION-WISE ABSENTEES REPORT — ${label}`, centerX, 13, { align: "center" });
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Total Absences: ${data.totalAbsences} | Unique Students: ${data.uniqueStudents} | Exams: ${data.examsCount} | Generated: ${nowStr}`, centerX, 19, { align: "center" });
 
       const body = data.records.length
         ? data.records.map((r, idx) => [idx + 1, r.div, `${r.date} (${r.sess})`, r.room, r.name, `${r.gn}/${r.med.slice(0,3)}/${r.lan.slice(0,3)}`, r.state])
-        : [["-", "-", "-", "-", "No absentees recorded", "-", "-"]];
+        : [["-", "-", "-", "-", "No absentees recorded across all exams.", "-", "-"]];
 
       doc.autoTable({
-        startY: 26,
+        startY: 23,
         head: [["Sl", "Div", "Exam Date & Session", "Room", "Student Name", "Details", "State"]],
         body,
-        styles: { fontSize: 8, cellPadding: 2 },
-        headStyles: { fillColor: [30, 58, 138] },
+        theme: "grid",
+        styles: { fontSize: 7.8, cellPadding: 1.8, overflow: "linebreak" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+        columnStyles: {
+          0: { cellWidth: 10, halign: "center" }, 1: { cellWidth: 14, halign: "center" },
+          2: { cellWidth: 34 }, 3: { cellWidth: 24 }, 4: { cellWidth: 62 },
+          5: { cellWidth: 26, halign: "center" }, 6: { cellWidth: 20, halign: "center" }
+        },
         margin: { left: 10, right: 10 }
       });
 
+      addJsPDFFooter(doc, "Class Teacher / Coordinator", "Exam Chief");
       doc.save(`Absentees_${div}_All_Exams_A4.pdf`);
+
     } else if (currentPDFMeta.type === "divrooms") {
       const { div } = currentPDFMeta;
       const list = ALL_STUDENTS_FLAT
         .filter(s => s.div === div)
         .sort((a, b) => a.name.localeCompare(b.name));
+      const roomCounts = {};
+      list.forEach(s => { roomCounts[s.room] = (roomCounts[s.room] || 0) + 1; });
+      const roomSummaryStr = ROOMS.filter(r => roomCounts[r]).map(r => `${r}: ${roomCounts[r]}`).join(" | ");
 
-      doc.setFontSize(14);
-      doc.text(`DIVISION-WISE ROOM ALLOTMENT — DIVISION ${div}`, 105, 15, { align: "center" });
-      doc.setFontSize(9);
-      doc.text(`Total Students: ${list.length} | Generated: ${new Date().toLocaleString()}`, 105, 21, { align: "center" });
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text(`DIVISION-WISE ROOM ALLOTMENT — DIVISION ${div}`, centerX, 13, { align: "center" });
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Total Students: ${list.length} | Generated: ${nowStr}`, centerX, 19, { align: "center" });
+      doc.setFontSize(8);
+      doc.text(`Rooms Summary: ${roomSummaryStr}`, centerX, 24, { align: "center", maxWidth: pageW - 20 });
 
       const body = list.map((s, idx) => [idx + 1, s.name, s.gn, s.med, s.lan, s.room]);
       doc.autoTable({
-        startY: 26,
+        startY: 28,
         head: [["Sl", "Student Name", "GN", "Medium", "Language", "Allotted Room"]],
         body,
-        styles: { fontSize: 8, cellPadding: 2 },
-        headStyles: { fillColor: [30, 58, 138] },
+        theme: "grid",
+        styles: { fontSize: 8, cellPadding: 1.8, overflow: "linebreak" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255 },
+        columnStyles: {
+          0: { cellWidth: 12, halign: "center" }, 1: { cellWidth: 74 },
+          2: { cellWidth: 12, halign: "center" }, 3: { cellWidth: 28 },
+          4: { cellWidth: 32 }, 5: { cellWidth: 32 }
+        },
         margin: { left: 10, right: 10 }
       });
 
+      addJsPDFFooter(doc, "Class Teacher", "Exam Chief");
       doc.save(`Room_Allotment_${div}_A4.pdf`);
+
     } else if (currentPDFMeta.type === "qp") {
-      const ldoc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
       const data = computeQPConsolidationData();
       const grandTot = data.totals[10].total + data.totals[9].total + data.totals[8].total;
 
-      ldoc.setFontSize(13);
-      ldoc.text("QUESTION PAPER CONSOLIDATION — MEDIUM & LANGUAGE", 148.5, 13, { align: "center" });
-      ldoc.setFontSize(8.5);
-      ldoc.text(`Class 10: ${data.totals[10].total} | Class 9: ${data.totals[9].total} | Class 8: ${data.totals[8].total} | Grand Total: ${grandTot} | Generated: ${new Date().toLocaleString()}`, 148.5, 19, { align: "center" });
+      doc.setFontSize(13);
+      doc.setTextColor(30, 58, 138);
+      doc.text("QUESTION PAPER CONSOLIDATION — MEDIUM & LANGUAGE (A4 LANDSCAPE)", centerX, 12, { align: "center" });
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Class 10: ${data.totals[10].total} | Class 9: ${data.totals[9].total} | Class 8: ${data.totals[8].total} | Grand Total: ${grandTot} | Generated: ${nowStr}`, centerX, 18, { align: "center" });
 
       const head = [
         [
@@ -2719,12 +2884,12 @@
         data.totals[8].medMal,  data.totals[8].medEng,  data.totals[8].lanMal,  data.totals[8].lanSan,  data.totals[8].lanAra
       ]);
 
-      ldoc.autoTable({
-        startY: 23,
+      doc.autoTable({
+        startY: 22,
         head,
         body,
         theme: "grid",
-        styles: { fontSize: 7.5, cellPadding: 1.8, halign: "center" },
+        styles: { fontSize: 7.5, cellPadding: 1.6, halign: "center" },
         headStyles: { fillColor: [30, 58, 138], textColor: 255, halign: "center" },
         margin: { left: 8, right: 8 },
         didParseCell: function(hookData) {
@@ -2735,7 +2900,8 @@
         }
       });
 
-      ldoc.save("Question_Paper_Consolidation_A4_Landscape.pdf");
+      addJsPDFFooter(doc, "Exam Coordinator", "Exam Chief");
+      doc.save("Question_Paper_Consolidation_A4_Landscape.pdf");
     }
   }
 
