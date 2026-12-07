@@ -376,6 +376,57 @@
       border-radius: 14px; padding: 18px;
       box-shadow: 0 10px 30px rgba(0,0,0,0.2);
     }
+    #appDialogModal {
+      z-index: 200;
+      backdrop-filter: blur(2px);
+    }
+    .app-dialog-box {
+      max-width: 380px;
+      padding: 20px;
+      border-top: 4px solid var(--primary);
+      animation: appDialogPop 0.14s ease-out;
+    }
+    .app-dialog-box.type-success { border-top-color: var(--success); }
+    .app-dialog-box.type-warning { border-top-color: var(--warning); }
+    .app-dialog-box.type-danger  { border-top-color: var(--danger); }
+    .app-dialog-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .app-dialog-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      flex-shrink: 0;
+      background: #dbeafe;
+      color: var(--primary);
+    }
+    .app-dialog-box.type-success .app-dialog-icon { background: #dcfce7; color: #166534; }
+    .app-dialog-box.type-warning .app-dialog-icon { background: #fef3c7; color: #92400e; }
+    .app-dialog-box.type-danger  .app-dialog-icon { background: #fee2e2; color: #991b1b; }
+    .app-dialog-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+    .app-dialog-msg {
+      font-size: 0.88rem;
+      color: #334155;
+      line-height: 1.5;
+      white-space: pre-line;
+      margin-bottom: 16px;
+    }
+    @keyframes appDialogPop {
+      from { transform: scale(0.96); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
 
     table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
     th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
@@ -1141,6 +1192,21 @@
   </div>
 </div>
 
+<!-- Custom App Dialog / Warning Modal -->
+<div id="appDialogModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="appDialogTitle">
+  <div id="appDialogBox" class="modal app-dialog-box">
+    <div class="app-dialog-head">
+      <div id="appDialogIcon" class="app-dialog-icon">ℹ️</div>
+      <h2 id="appDialogTitle" class="app-dialog-title">Notice</h2>
+    </div>
+    <div id="appDialogMsg" class="app-dialog-msg"></div>
+    <div class="row">
+      <button id="appDialogCancelBtn" class="btn btn-outline hidden" type="button">Cancel</button>
+      <button id="appDialogOkBtn" class="btn btn-primary" type="button">OK</button>
+    </div>
+  </div>
+</div>
+
 <!-- Bottom Navigation -->
 <nav class="bottom-nav" id="appBottomNav">
   <button class="nav-btn active" id="nav-invigilator" onclick="switchTab('invigilator')">
@@ -1620,6 +1686,85 @@
     document.getElementById("pinModal").classList.add("hidden");
   }
 
+  /* ======================== CUSTOM APP DIALOG BOXES ======================== */
+  let appDialogResolver = null;
+
+  function openAppDialog(options) {
+    const {
+      title = "Notice",
+      message = "",
+      type = "info",
+      isConfirm = false,
+      okText = "OK",
+      cancelText = "Cancel"
+    } = options || {};
+
+    const modal = document.getElementById("appDialogModal");
+    const box = document.getElementById("appDialogBox");
+    const iconEl = document.getElementById("appDialogIcon");
+    const titleEl = document.getElementById("appDialogTitle");
+    const msgEl = document.getElementById("appDialogMsg");
+    const okBtn = document.getElementById("appDialogOkBtn");
+    const cancelBtn = document.getElementById("appDialogCancelBtn");
+
+    const icons = { info: "ℹ️", success: "✓", warning: "⚠️", danger: "⚠️" };
+    box.className = `modal app-dialog-box type-${type}`;
+    iconEl.textContent = icons[type] || "ℹ️";
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+
+    okBtn.textContent = okText;
+    okBtn.className = "btn " + (
+      type === "danger" ? "btn-danger" :
+      type === "success" ? "btn-success" :
+      type === "warning" ? "btn-warning" :
+      "btn-primary"
+    );
+
+    cancelBtn.textContent = cancelText;
+    cancelBtn.classList.toggle("hidden", !isConfirm);
+
+    if (appDialogResolver) {
+      appDialogResolver(false);
+      appDialogResolver = null;
+    }
+
+    modal.classList.remove("hidden");
+
+    return new Promise(resolve => {
+      appDialogResolver = resolve;
+      const finish = (val) => {
+        modal.classList.add("hidden");
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        modal.onclick = null;
+        document.removeEventListener("keydown", onKey);
+        const fn = appDialogResolver;
+        appDialogResolver = null;
+        if (fn) fn(val);
+      };
+      const onKey = (e) => {
+        if (e.key === "Escape") finish(false);
+        else if (e.key === "Enter") finish(true);
+      };
+      okBtn.onclick = () => finish(true);
+      cancelBtn.onclick = () => finish(false);
+      modal.onclick = (e) => {
+        if (e.target === modal) finish(false);
+      };
+      document.addEventListener("keydown", onKey);
+      okBtn.focus();
+    });
+  }
+
+  function showAppAlert(message, opts) {
+    return openAppDialog({ ...(opts || {}), message, isConfirm: false });
+  }
+
+  function showAppConfirm(message, opts) {
+    return openAppDialog({ ...(opts || {}), message, isConfirm: true });
+  }
+
   function submitNewPin() {
     const p1 = document.getElementById("newPin1").value.trim();
     const p2 = document.getElementById("newPin2").value.trim();
@@ -1801,7 +1946,7 @@
     const timeStatus = getExamTimeStatus(sessionKey);
     const unlockedByChief = isSlotChiefUnlocked(sessionKey, room);
     if (timeStatus === "upcoming" && !unlockedByChief) {
-      alert("This exam has not started yet. FN starts at 10:00 AM and AN starts at 2:00 PM.");
+      showAppAlert("This exam has not started yet. FN starts at 10:00 AM and AN starts at 2:00 PM.", { title: "Exam Not Started", type: "warning" });
       return;
     }
     const existing = attendanceDB[`${sessionKey}|${room}`];
@@ -1938,8 +2083,9 @@
     const absentees = list.filter(s => tempAbsentSet.has(s.roll));
 
     if (confirmLock) {
-      const ok = confirm(
-        `Confirm & Lock attendance for ${activeRoom}?\n\nPresent: ${list.length - absentees.length} | Absent: ${absentees.length}\n\nOnce confirmed, NO further editing will be allowed.`
+      const ok = await showAppConfirm(
+        `Confirm & Lock attendance for ${activeRoom}?\n\nPresent: ${list.length - absentees.length} | Absent: ${absentees.length}\n\nOnce confirmed, NO further editing will be allowed.`,
+        { title: "Confirm & Lock Attendance", type: "warning", okText: "Confirm & Lock" }
       );
       if (!ok) return;
     }
@@ -1958,7 +2104,7 @@
 
     const res = await postToCloud({ action: "saveAttendance", key: attKey, record });
     if (!res.ok) {
-      alert("Error saving attendance to Google Sheets: " + (res.error || "Check internet connection and try again."));
+      await showAppAlert("Error saving attendance to Google Sheets: " + (res.error || "Check internet connection and try again."), { title: "Save Failed", type: "danger" });
       return;
     }
 
@@ -1966,7 +2112,7 @@
     if (confirmLock) delete chiefResetUnlocked[attKey];
     saveState();
     showToast("✓ Saved!", 2600, true);
-    alert(confirmLock ? "Saved! Attendance Confirmed & Locked." : "Saved! Attendance saved as Draft. You can edit it until you confirm.");
+    await showAppAlert(confirmLock ? "Saved! Attendance Confirmed & Locked." : "Saved! Attendance saved as Draft. You can edit it until you confirm.", { title: confirmLock ? "Attendance Confirmed" : "Draft Saved", type: "success" });
     closeAttendanceView();
     renderInvigDuties();
   }
@@ -3037,11 +3183,11 @@
 
   async function resetRoomAttendance(sessionKey, room) {
     const [date, sess] = sessionKey.split("|");
-    if (!confirm(`Reset saved/confirmed attendance for ${room} on ${date} (${sess})?\n\nThis will clear the record and allow the invigilator to mark attendance again.`)) return;
+    if (!(await showAppConfirm(`Reset saved/confirmed attendance for ${room} on ${date} (${sess})?\n\nThis will clear the record and allow the invigilator to mark attendance again.`, { title: "Reset Attendance", type: "danger", okText: "Reset" }))) return;
     const attKey = `${sessionKey}|${room}`;
     const res = await postToCloud({ action: "resetAttendance", key: attKey });
     if (!res.ok) {
-      alert("Could not reset attendance on Google Sheets: " + (res.error || "Network error"));
+      await showAppAlert("Could not reset attendance on Google Sheets: " + (res.error || "Network error"), { title: "Reset Failed", type: "danger" });
       return;
     }
     delete attendanceDB[attKey];
@@ -3051,7 +3197,7 @@
     renderPublicView();
     renderPublicDivAbsentees();
     if (currentInvig) renderInvigDuties();
-    alert(`Attendance for ${room} (${date} ${sess}) has been reset and unlocked for the invigilator.`);
+    await showAppAlert(`Attendance for ${room} (${date} ${sess}) has been reset and unlocked for the invigilator.`, { title: "Attendance Reset", type: "success" });
   }
 
   function renderChiefOverview() {
@@ -3705,16 +3851,16 @@
   }
 
   async function resetInvigPin(code) {
-    if (!confirm(`Reset PIN for ${code} (${getInvigName(code)}) back to ${DEFAULT_PIN}?`)) return;
+    if (!(await showAppConfirm(`Reset PIN for ${code} (${getInvigName(code)}) back to ${DEFAULT_PIN}?`, { title: "Reset Invigilator PIN", type: "warning", okText: "Reset PIN" }))) return;
     const res = await postToCloud({ action: "setPin", code, pin: "" });
     if (!res.ok) {
-      alert("Could not reset PIN on Google Sheets: " + (res.error || "Network error"));
+      await showAppAlert("Could not reset PIN on Google Sheets: " + (res.error || "Network error"), { title: "PIN Reset Failed", type: "danger" });
       return;
     }
     delete invigPins[code];
     saveState();
     renderChiefPinList();
-    alert(`PIN for ${code} has been reset to ${DEFAULT_PIN}.`);
+    await showAppAlert(`PIN for ${code} has been reset to ${DEFAULT_PIN}.`, { title: "PIN Reset", type: "success" });
   }
 
   init();
