@@ -136,6 +136,29 @@
     .custom-select-wrap {
       position: relative;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
+    }
+    .row .custom-select-trigger {
+      padding: 9px 10px;
+      font-size: 0.86rem;
+      gap: 6px;
+      min-width: 0;
+    }
+    .row .custom-select-label {
+      min-width: 0;
+    }
+    @media (max-width: 520px) {
+      .row { gap: 8px; }
+      .row .custom-select-trigger {
+        padding: 8px 8px;
+        font-size: 0.8rem;
+        gap: 4px;
+      }
+      .row .custom-select-chevron {
+        width: 14px;
+        height: 14px;
+      }
     }
     .custom-select-wrap.compact {
       width: auto;
@@ -291,7 +314,7 @@
     .btn-sm { padding: 6px 10px; font-size: 0.78rem; width: auto; }
 
     .row { display: flex; gap: 10px; align-items: center; }
-    .row > * { flex: 1; }
+    .row > * { flex: 1; min-width: 0; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
