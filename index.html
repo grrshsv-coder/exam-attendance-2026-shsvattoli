@@ -1286,7 +1286,13 @@
     return "ended";
   }
 
+  if (chiefResetUnlocked["8/12 TUE|FN|ROOM 16"]) {
+    delete chiefResetUnlocked["8/12 TUE|FN|ROOM 16"];
+    localStorage.setItem(STORAGE_KEYS.UNLOCKED, JSON.stringify(chiefResetUnlocked));
+  }
+
   function isSlotChiefUnlocked(sessionKey, room) {
+    if (getExamTimeStatus(sessionKey) === "upcoming") return false;
     return Boolean(chiefResetUnlocked[`${sessionKey}|${room}`]);
   }
 
