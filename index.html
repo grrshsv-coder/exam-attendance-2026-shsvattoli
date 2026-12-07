@@ -426,6 +426,47 @@
       font-weight: 600;
     }
 
+
+    .qp-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 8px;
+    }
+    .qp-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.76rem;
+      min-width: 340px;
+    }
+    .qp-table th, .qp-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 6px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .qp-table th {
+      background: #f1f5f9;
+      color: var(--text);
+      font-weight: 700;
+    }
+    .qp-table th.qp-cls-10 { background: #1e3a8a; color: #fff; }
+    .qp-table th.qp-cls-9  { background: #0f766e; color: #fff; }
+    .qp-table th.qp-cls-8  { background: #b45309; color: #fff; }
+    .qp-table th.qp-sub    { background: #e2e8f0; font-size: 0.72rem; }
+    .qp-table tr:nth-child(even) td { background: #f8fafc; }
+    .qp-table tr.qp-total-row td {
+      background: #dbeafe;
+      font-weight: 800;
+      border-top: 2px solid #1e3a8a;
+    }
+    .a4-page.a4-landscape {
+      width: 297mm;
+      min-height: 210mm;
+      padding: 10mm 10mm;
+    }
+
     /* ==================== IN-APP A4 PDF VIEWER PAGE ==================== */
     #pdf-preview-page {
       position: fixed;
@@ -829,6 +870,7 @@
             <button class="btn btn-teal" onclick="openChiefPage('papers')">📑 Answer Paper Receipt</button>
             <button class="btn btn-outline" onclick="openChiefPage('finder')">🔍 Find Student / Division</button>
             <button class="btn btn-warning" onclick="openChiefPage('pin')">🔑 PIN Reset</button>
+            <button class="btn btn-success" style="grid-column: 1 / -1;" onclick="openChiefPage('qp')">📝 Question Paper Consolidation (Medium &amp; Language)</button>
           </div>
         </div>
 
@@ -1000,6 +1042,38 @@
           <h3>Reset Invigilator PINs</h3>
           <p class="small-muted" style="margin-bottom:10px;">Resetting sets an invigilator's PIN back to <b>1234</b> and requires them to set a new PIN on next login.</p>
           <div id="chiefInvigPinList"></div>
+        </div>
+      </div>
+
+      <!-- EXAM CHIEF SUB-PAGE: QUESTION PAPER CONSOLIDATION -->
+      <div id="chief-page-qp" class="hidden">
+        <div class="card">
+          <div class="between" style="margin-bottom:10px;">
+            <button class="btn btn-sm btn-outline" onclick="openChiefPage('home')">← Back to Exam Chief</button>
+            <span class="badge badge-ok">Question Paper Consolidation</span>
+          </div>
+          <h3>Question Paper Consolidation (Room-wise)</h3>
+          <p class="small-muted" style="margin-bottom:8px;">Total students per room for Classes 10, 9 &amp; 8 grouped by Medium and Language.</p>
+
+          <div class="class-tabs" id="qpClassTabs">
+            <button class="class-tab active" onclick="setQPClassFilter('ALL', this)">All (10, 9, 8)</button>
+            <button class="class-tab" onclick="setQPClassFilter(10, this)">Class 10</button>
+            <button class="class-tab" onclick="setQPClassFilter(9, this)">Class 9</button>
+            <button class="class-tab" onclick="setQPClassFilter(8, this)">Class 8</button>
+          </div>
+
+          <button class="btn btn-primary" style="margin-top:4px;" onclick="openQPConsolidationPDFPage()">📄 Generate Question Paper Consolidation A4 PDF</button>
+        </div>
+
+        <div class="card">
+          <h3>Overall Summary (All Rooms)</h3>
+          <div id="qpOverallSummary"></div>
+        </div>
+
+        <div class="card">
+          <h3 id="qpTableTitle">Room-wise Medium &amp; Language Breakdown</h3>
+          <p class="small-muted">Swipe table horizontally if viewing all classes on mobile.</p>
+          <div class="qp-table-wrap" id="qpRoomTable"></div>
         </div>
       </div>
     </div>
@@ -2182,7 +2256,9 @@
   function showPDFPage(title, a4Html, meta) {
     currentPDFMeta = meta;
     document.getElementById("pdfToolbarTitle").textContent = title;
-    document.getElementById("a4SheetContent").innerHTML = a4Html;
+    const sheetEl = document.getElementById("a4SheetContent");
+    sheetEl.classList.toggle("a4-landscape", Boolean(meta && meta.landscape));
+    sheetEl.innerHTML = a4Html;
     document.getElementById("appHeader").classList.add("hidden");
     document.getElementById("appMain").classList.add("hidden");
     document.getElementById("appBottomNav").classList.add("hidden");
@@ -2597,6 +2673,69 @@
       });
 
       doc.save(`Room_Allotment_${div}_A4.pdf`);
+    } else if (currentPDFMeta.type === "qp") {
+      const ldoc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const data = computeQPConsolidationData();
+      const grandTot = data.totals[10].total + data.totals[9].total + data.totals[8].total;
+
+      ldoc.setFontSize(13);
+      ldoc.text("QUESTION PAPER CONSOLIDATION — MEDIUM & LANGUAGE", 148.5, 13, { align: "center" });
+      ldoc.setFontSize(8.5);
+      ldoc.text(`Class 10: ${data.totals[10].total} | Class 9: ${data.totals[9].total} | Class 8: ${data.totals[8].total} | Grand Total: ${grandTot} | Generated: ${new Date().toLocaleString()}`, 148.5, 19, { align: "center" });
+
+      const head = [
+        [
+          { content: "ROOM", rowSpan: 3, styles: { valign: "middle", halign: "center" } },
+          { content: "10", colSpan: 5, styles: { halign: "center" } },
+          { content: "9", colSpan: 5, styles: { halign: "center" } },
+          { content: "8", colSpan: 5, styles: { halign: "center" } }
+        ],
+        [
+          { content: "MEDIUM", colSpan: 2, styles: { halign: "center" } },
+          { content: "LANGUAGE", colSpan: 3, styles: { halign: "center" } },
+          { content: "MEDIUM", colSpan: 2, styles: { halign: "center" } },
+          { content: "LANGUAGE", colSpan: 3, styles: { halign: "center" } },
+          { content: "MEDIUM", colSpan: 2, styles: { halign: "center" } },
+          { content: "LANGUAGE", colSpan: 3, styles: { halign: "center" } }
+        ],
+        [
+          "Mal", "Eng", "Mal", "San (O)", "Ara (O)",
+          "Mal", "Eng", "Mal", "San (O)", "Ara (O)",
+          "Mal", "Eng", "Mal", "San (O)", "Ara (O)"
+        ]
+      ];
+
+      const body = data.rows.map(r => [
+        r.roomNum,
+        r[10].medMal, r[10].medEng, r[10].lanMal, r[10].lanSan, r[10].lanAra,
+        r[9].medMal,  r[9].medEng,  r[9].lanMal,  r[9].lanSan,  r[9].lanAra,
+        r[8].medMal,  r[8].medEng,  r[8].lanMal,  r[8].lanSan,  r[8].lanAra
+      ]);
+
+      body.push([
+        "TOTAL",
+        data.totals[10].medMal, data.totals[10].medEng, data.totals[10].lanMal, data.totals[10].lanSan, data.totals[10].lanAra,
+        data.totals[9].medMal,  data.totals[9].medEng,  data.totals[9].lanMal,  data.totals[9].lanSan,  data.totals[9].lanAra,
+        data.totals[8].medMal,  data.totals[8].medEng,  data.totals[8].lanMal,  data.totals[8].lanSan,  data.totals[8].lanAra
+      ]);
+
+      ldoc.autoTable({
+        startY: 23,
+        head,
+        body,
+        theme: "grid",
+        styles: { fontSize: 7.5, cellPadding: 1.8, halign: "center" },
+        headStyles: { fillColor: [30, 58, 138], textColor: 255, halign: "center" },
+        margin: { left: 8, right: 8 },
+        didParseCell: function(hookData) {
+          if (hookData.section === "body" && hookData.row.index === body.length - 1) {
+            hookData.cell.styles.fontStyle = "bold";
+            hookData.cell.styles.fillColor = [219, 234, 254];
+          }
+        }
+      });
+
+      ldoc.save("Question_Paper_Consolidation_A4_Landscape.pdf");
     }
   }
 
@@ -2624,7 +2763,7 @@
   }
 
   function openChiefPage(page) {
-    ["home", "duty", "papers", "finder", "pin"].forEach(p => {
+    ["home", "duty", "papers", "finder", "pin", "qp"].forEach(p => {
       document.getElementById(`chief-page-${p}`).classList.toggle("hidden", p !== page);
     });
     const sub = document.getElementById("chiefSubTitle");
@@ -2658,6 +2797,9 @@
     } else if (page === "pin") {
       sub.textContent = "Invigilator PIN Management";
       renderChiefPinList();
+    } else if (page === "qp") {
+      sub.textContent = "Question Paper Consolidation (Medium & Language)";
+      renderQPConsolidation();
     }
   }
 
@@ -3155,6 +3297,200 @@
     });
     html += `</tbody></table>`;
     box.innerHTML = html;
+  }
+
+
+  /* ======================== QUESTION PAPER CONSOLIDATION ======================== */
+  let qpClassFilter = "ALL";
+
+  function setQPClassFilter(cls, btn) {
+    qpClassFilter = cls;
+    document.querySelectorAll("#qpClassTabs .class-tab").forEach(el => el.classList.remove("active"));
+    btn.classList.add("active");
+    renderQPConsolidation();
+  }
+
+  function computeQPConsolidationData() {
+    const emptyBucket = () => ({ medMal: 0, medEng: 0, lanMal: 0, lanSan: 0, lanAra: 0, total: 0 });
+    const totals = { 10: emptyBucket(), 9: emptyBucket(), 8: emptyBucket() };
+    const rows = [];
+
+    ROOMS.forEach(room => {
+      const list = STUDENTS_BY_ROOM[room] || [];
+      const roomObj = {
+        room,
+        roomNum: room.replace(/^ROOM\s+/i, ""),
+        10: emptyBucket(),
+        9: emptyBucket(),
+        8: emptyBucket()
+      };
+
+      list.forEach(s => {
+        const c = s.cls;
+        if (!roomObj[c]) return;
+        roomObj[c].total++;
+        totals[c].total++;
+
+        if (s.med === "Malayalam") { roomObj[c].medMal++; totals[c].medMal++; }
+        else if (s.med === "English") { roomObj[c].medEng++; totals[c].medEng++; }
+
+        if (s.lan === "Malayalam") { roomObj[c].lanMal++; totals[c].lanMal++; }
+        else if (s.lan.startsWith("Sanskrit")) { roomObj[c].lanSan++; totals[c].lanSan++; }
+        else if (s.lan.startsWith("Arabic")) { roomObj[c].lanAra++; totals[c].lanAra++; }
+      });
+
+      rows.push(roomObj);
+    });
+
+    return { rows, totals };
+  }
+
+  function renderQPConsolidation() {
+    const data = computeQPConsolidationData();
+    const classesToShow = qpClassFilter === "ALL" ? [10, 9, 8] : [qpClassFilter];
+
+    // Overall summary table
+    let sumHtml = `<table class="qp-table" style="min-width:0;"><thead>
+      <tr>
+        <th rowspan="2">Class</th>
+        <th colspan="2">MEDIUM</th>
+        <th colspan="3">LANGUAGE</th>
+        <th rowspan="2">Total</th>
+      </tr>
+      <tr>
+        <th class="qp-sub">Mal</th><th class="qp-sub">Eng</th>
+        <th class="qp-sub">Mal</th><th class="qp-sub">San (O)</th><th class="qp-sub">Ara (O)</th>
+      </tr>
+    </thead><tbody>`;
+
+    let gMedMal = 0, gMedEng = 0, gLanMal = 0, gLanSan = 0, gLanAra = 0, gTot = 0;
+    [10, 9, 8].forEach(c => {
+      const t = data.totals[c];
+      gMedMal += t.medMal; gMedEng += t.medEng;
+      gLanMal += t.lanMal; gLanSan += t.lanSan; gLanAra += t.lanAra; gTot += t.total;
+      sumHtml += `<tr>
+        <td><b>Class ${c}</b></td>
+        <td>${t.medMal}</td><td>${t.medEng}</td>
+        <td>${t.lanMal}</td><td>${t.lanSan}</td><td>${t.lanAra}</td>
+        <td><b>${t.total}</b></td>
+      </tr>`;
+    });
+    sumHtml += `<tr class="qp-total-row">
+      <td>TOTAL</td>
+      <td>${gMedMal}</td><td>${gMedEng}</td>
+      <td>${gLanMal}</td><td>${gLanSan}</td><td>${gLanAra}</td>
+      <td>${gTot}</td>
+    </tr></tbody></table>`;
+    document.getElementById("qpOverallSummary").innerHTML = sumHtml;
+
+    // Room-wise table matching consolidation.pdf structure
+    document.getElementById("qpTableTitle").textContent = qpClassFilter === "ALL"
+      ? "Room-wise Breakdown — Classes 10, 9 & 8"
+      : `Room-wise Breakdown — Class ${qpClassFilter}`;
+
+    let h1 = `<tr><th rowspan="3">ROOM</th>`;
+    let h2 = `<tr>`;
+    let h3 = `<tr>`;
+    classesToShow.forEach(c => {
+      h1 += `<th colspan="5" class="qp-cls-${c}">CLASS ${c}</th>`;
+      h2 += `<th colspan="2">MEDIUM</th><th colspan="3">LANGUAGE</th>`;
+      h3 += `<th class="qp-sub">Mal</th><th class="qp-sub">Eng</th><th class="qp-sub">Mal</th><th class="qp-sub">San (O)</th><th class="qp-sub">Ara (O)</th>`;
+    });
+    h1 += `</tr>`; h2 += `</tr>`; h3 += `</tr>`;
+
+    let bodyHtml = "";
+    data.rows.forEach(r => {
+      let row = `<tr><td><b>${r.roomNum}</b></td>`;
+      classesToShow.forEach(c => {
+        const b = r[c];
+        row += `<td>${b.medMal}</td><td>${b.medEng}</td><td>${b.lanMal}</td><td>${b.lanSan}</td><td>${b.lanAra}</td>`;
+      });
+      row += `</tr>`;
+      bodyHtml += row;
+    });
+
+    let totRow = `<tr class="qp-total-row"><td>TOTAL</td>`;
+    classesToShow.forEach(c => {
+      const t = data.totals[c];
+      totRow += `<td>${t.medMal}</td><td>${t.medEng}</td><td>${t.lanMal}</td><td>${t.lanSan}</td><td>${t.lanAra}</td>`;
+    });
+    totRow += `</tr>`;
+
+    document.getElementById("qpRoomTable").innerHTML = `<table class="qp-table"><thead>${h1}${h2}${h3}</thead><tbody>${bodyHtml}${totRow}</tbody></table>`;
+  }
+
+  function openQPConsolidationPDFPage() {
+    const data = computeQPConsolidationData();
+    const nowStr = new Date().toLocaleString();
+    const classes = [10, 9, 8];
+
+    let rowsHtml = "";
+    data.rows.forEach(r => {
+      rowsHtml += `<tr>
+        <td style="text-align:center;font-weight:700;">${r.roomNum}</td>
+        ${classes.map(c => {
+          const b = r[c];
+          return `<td style="text-align:center;">${b.medMal}</td><td style="text-align:center;">${b.medEng}</td><td style="text-align:center;">${b.lanMal}</td><td style="text-align:center;">${b.lanSan}</td><td style="text-align:center;">${b.lanAra}</td>`;
+        }).join("")}
+      </tr>`;
+    });
+
+    const totHtml = `<tr class="a4-total-row">
+      <td style="text-align:center;">TOTAL</td>
+      ${classes.map(c => {
+        const t = data.totals[c];
+        return `<td style="text-align:center;">${t.medMal}</td><td style="text-align:center;">${t.medEng}</td><td style="text-align:center;">${t.lanMal}</td><td style="text-align:center;">${t.lanSan}</td><td style="text-align:center;">${t.lanAra}</td>`;
+      }).join("")}
+    </tr>`;
+
+    const a4Html = `
+      <div class="a4-header">
+        <h2>QUESTION PAPER CONSOLIDATION — MEDIUM &amp; LANGUAGE (A4 LANDSCAPE)</h2>
+        <div>Room-wise Total Students for Classes 10, 9 &amp; 8 — Exam Portal SHSV</div>
+      </div>
+      <div class="a4-meta-grid">
+        <div><b>Class 10 Total:</b> ${data.totals[10].total}</div>
+        <div><b>Class 9 Total:</b> ${data.totals[9].total}</div>
+        <div><b>Class 8 Total:</b> ${data.totals[8].total}</div>
+        <div><b>Grand Total:</b> ${data.totals[10].total + data.totals[9].total + data.totals[8].total}</div>
+        <div><b>Generated:</b> ${nowStr}</div>
+      </div>
+      <table class="a4-table" style="font-size:9px;">
+        <thead>
+          <tr>
+            <th rowspan="3" style="text-align:center;vertical-align:middle;">ROOM</th>
+            <th colspan="5" style="text-align:center;">10</th>
+            <th colspan="5" style="text-align:center;">9</th>
+            <th colspan="5" style="text-align:center;">8</th>
+          </tr>
+          <tr>
+            <th colspan="2" style="text-align:center;">MEDIUM</th>
+            <th colspan="3" style="text-align:center;">LANGUAGE</th>
+            <th colspan="2" style="text-align:center;">MEDIUM</th>
+            <th colspan="3" style="text-align:center;">LANGUAGE</th>
+            <th colspan="2" style="text-align:center;">MEDIUM</th>
+            <th colspan="3" style="text-align:center;">LANGUAGE</th>
+          </tr>
+          <tr>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">English</th>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">Sanskrit (O)</th><th style="text-align:center;">Arabic (O)</th>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">English</th>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">Sanskrit (O)</th><th style="text-align:center;">Arabic (O)</th>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">English</th>
+            <th style="text-align:center;">Malayalam</th><th style="text-align:center;">Sanskrit (O)</th><th style="text-align:center;">Arabic (O)</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+          ${totHtml}
+        </tbody>
+      </table>
+      <div class="a4-footer">
+        <div class="a4-sign-line">Exam Coordinator</div>
+        <div class="a4-sign-line">Exam Chief</div>
+      </div>`;
+
+    showPDFPage("A4 Question Paper Consolidation", a4Html, { type: "qp", landscape: true });
   }
 
   /* ======================== PIN RESET ======================== */
