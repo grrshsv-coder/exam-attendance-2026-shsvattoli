@@ -1168,6 +1168,14 @@
           <div id="chiefDivConsolidation"></div>
         </div>
 
+        <div id="chiefAbsenteesCard" class="card hidden">
+          <div class="between" style="margin-bottom:8px;">
+            <h3 style="margin:0;" id="chiefAbsenteesTitle">Absentees List</h3>
+            <span class="badge badge-red" id="chiefAbsenteesCountBadge">0 Absent</span>
+          </div>
+          <div id="chiefAbsenteesTable"></div>
+        </div>
+
         <div class="card">
           <h3>Room-wise Duties &amp; Attendance</h3>
           <div id="chiefOverviewTable"></div>
@@ -3394,16 +3402,19 @@
     const sess = document.getElementById("chiefOverviewSession").value;
     const detailsWrap = document.getElementById("chiefOverviewDetailsWrap");
     const consolCard = document.getElementById("chiefConsolidationCard");
+    const absCard = document.getElementById("chiefAbsenteesCard");
     const tableBox = document.getElementById("chiefOverviewTable");
 
     if (!date || !sess) {
       detailsWrap.classList.add("hidden");
       consolCard.classList.add("hidden");
+      absCard.classList.add("hidden");
       tableBox.innerHTML = `<div class="empty-prompt">Select an <b>Exam Date</b> and <b>Session</b> above to view duties, attendance, absentees, and A4 PDFs.</div>`;
       return;
     }
 
     consolCard.classList.remove("hidden");
+    absCard.classList.remove("hidden");
 
     detailsWrap.classList.remove("hidden");
     const key = `${date}|${sess}`;
@@ -3544,6 +3555,71 @@
       <span class="dnums"><span style="color:var(--success);">${divGrandP}</span> / ${divGrandT}</span>
     </div></div>`;
     document.getElementById("chiefDivConsolidation").innerHTML = divHtml;
+
+    // Detailed Absentees List for selected date and session
+    const sessionAbsentees = [];
+    ROOMS.forEach(room => {
+      const tCode = roomsObj[room];
+      if (!tCode) return;
+      const rec = attendanceDB[`${key}|${room}`];
+      if (!rec || !rec.absentees || !rec.absentees.length) return;
+      const roomStudents = STUDENTS_BY_ROOM[room] || [];
+      rec.absentees.forEach(st => {
+        const full = roomStudents.find(x => x.roll === st.roll) || st;
+        sessionAbsentees.push({
+          name: st.name || full.name || "",
+          cls: st.cls || full.cls || "",
+          div: st.div || full.div || "",
+          gn: st.gn || full.gn || "",
+          med: st.med || full.med || "",
+          lan: st.lan || full.lan || "",
+          room,
+          invigCode: tCode,
+          invigName: getInvigName(tCode),
+          confirmed: Boolean(rec.confirmed)
+        });
+      });
+    });
+
+    sessionAbsentees.sort((a, b) => {
+      const ca = parseInt(a.div, 10) || 0, cb = parseInt(b.div, 10) || 0;
+      if (ca !== cb) return ca - cb;
+      if (a.div !== b.div) return a.div.localeCompare(b.div);
+      return a.name.localeCompare(b.name);
+    });
+
+    document.getElementById("chiefAbsenteesTitle").textContent = `Absentees List — ${date} (${sess})`;
+    const absBadge = document.getElementById("chiefAbsenteesCountBadge");
+    absBadge.textContent = `${sessionAbsentees.length} Absent`;
+    absBadge.className = `badge ${sessionAbsentees.length ? "badge-red" : "badge-ok"}`;
+
+    const absTableEl = document.getElementById("chiefAbsenteesTable");
+    if (markedCount === 0) {
+      absTableEl.innerHTML = `<div class="empty-prompt">No rooms have marked attendance for <b>${date} (${sess})</b> yet.</div>`;
+    } else if (sessionAbsentees.length === 0) {
+      absTableEl.innerHTML = `<div class="empty-prompt">No absentees recorded for <b>${date} (${sess})</b> (${markedCount}/${activeCount} rooms marked).</div>`;
+    } else {
+      let absHtml = `<table><thead><tr><th>Sl</th><th>Student &amp; Details</th><th>Room &amp; Invigilator</th><th>State</th></tr></thead><tbody>`;
+      sessionAbsentees.forEach((a, idx) => {
+        const stBadge = a.confirmed
+          ? `<span class="badge badge-lock">Confirmed</span>`
+          : `<span class="badge badge-ok">Draft</span>`;
+        absHtml += `<tr>
+          <td>${idx + 1}</td>
+          <td>
+            <span class="pill-tag pill-tag-blue">${a.div}</span> <b>${a.name}</b>
+            <div class="small-muted" style="margin-top:2px;">Class ${a.cls} • Gender: ${a.gn} • Medium: ${a.med} • Language: ${a.lan}</div>
+          </td>
+          <td>
+            <b style="color:var(--primary);">${a.room}</b>
+            <div class="small-muted">${a.invigCode} — ${a.invigName}</div>
+          </td>
+          <td>${stBadge}</td>
+        </tr>`;
+      });
+      absHtml += `</tbody></table>`;
+      absTableEl.innerHTML = absHtml;
+    }
   }
 
   /* ======================== UPDATE DUTY & RESERVE LIST ======================== */
