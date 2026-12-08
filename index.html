@@ -773,6 +773,13 @@
     .lang-consol-table tr:nth-child(even) td {
       background: #f8fafc;
     }
+    .lang-consol-table tr.cls-subtotal-row td {
+      background: #eff6ff;
+      font-weight: 800;
+      color: #1e3a8a;
+      border-top: 1.5px solid #93c5fd;
+      border-bottom: 1.5px solid #93c5fd;
+    }
     .lang-consol-table tr.qp-total-row td {
       background: #dbeafe;
       font-weight: 800;
@@ -1321,11 +1328,8 @@
             <span class="small-muted" id="chiefConsolStatus"></span>
           </div>
 
-          <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Class 8, 9, 10)</div>
+          <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Division &amp; Class-wise)</div>
           <div id="chiefLangConsolidation"></div>
-
-          <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">Division-wise</div>
-          <div id="chiefDivConsolidation"></div>
         </div>
 
         <div id="chiefAbsenteesCard" class="card hidden">
@@ -1667,6 +1671,7 @@
     SCHEDULE: "examApp_schedule_v7",
     ATTENDANCE: "examApp_attendance_v7",
     REMEMBER: "examApp_rememberedInvig_v7",
+    REMEMBER_CHIEF: "examApp_rememberedChief_v7",
     NOTIFS: "examApp_dutyNotifs_v7",
     MOVED_RESERVE: "examApp_movedReserve_v7",
     UNLOCKED: "examApp_chiefUnlocked_v7"
@@ -2001,7 +2006,15 @@
     const remembered = localStorage.getItem(STORAGE_KEYS.REMEMBER);
     if (remembered && INVIGILATORS.some(t => t.code === remembered)) {
       currentInvig = remembered;
-      enterInvigDashboard();
+      if (getInvigPin(remembered) === DEFAULT_PIN) {
+        openChangePinModal(true);
+      } else {
+        enterInvigDashboard();
+      }
+    }
+
+    if (localStorage.getItem(STORAGE_KEYS.REMEMBER_CHIEF) === "1") {
+      enterChiefDashboard();
     }
 
     renderPublicView();
@@ -2050,14 +2063,12 @@
 
     msg.innerHTML = "";
     currentInvig = code;
-    if (remember) localStorage.setItem(STORAGE_KEYS.REMEMBER, code);
-    else localStorage.removeItem(STORAGE_KEYS.REMEMBER);
-
     document.getElementById("loginPinInput").value = "";
 
     if (getInvigPin(code) === DEFAULT_PIN) {
       openChangePinModal(true);
     } else {
+      localStorage.setItem(STORAGE_KEYS.REMEMBER, code);
       enterInvigDashboard();
     }
   }
@@ -2176,6 +2187,7 @@
     }
 
     invigPins[currentInvig] = p1;
+    localStorage.setItem(STORAGE_KEYS.REMEMBER, currentInvig);
     saveState();
     closePinModal();
     enterInvigDashboard();
@@ -3473,12 +3485,7 @@
   }
 
   /* ======================== EXAM CHIEF PORTAL ======================== */
-  function handleChiefLogin() {
-    const pin = document.getElementById("chiefPinInput").value.trim();
-    if (pin !== CHIEF_PIN) {
-      document.getElementById("chiefLoginMsg").innerHTML = `<div class="alert alert-err">Invalid Exam Chief PIN.</div>`;
-      return;
-    }
+  function enterChiefDashboard() {
     isChiefLoggedIn = true;
     document.getElementById("chiefLoginMsg").innerHTML = "";
     document.getElementById("chiefPinInput").value = "";
@@ -3492,8 +3499,19 @@
     openChiefPage("home");
   }
 
+  function handleChiefLogin() {
+    const pin = document.getElementById("chiefPinInput").value.trim();
+    if (pin !== CHIEF_PIN) {
+      document.getElementById("chiefLoginMsg").innerHTML = `<div class="alert alert-err">Invalid Exam Chief PIN.</div>`;
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.REMEMBER_CHIEF, "1");
+    enterChiefDashboard();
+  }
+
   function logoutChief() {
     isChiefLoggedIn = false;
+    localStorage.removeItem(STORAGE_KEYS.REMEMBER_CHIEF);
     document.getElementById("chiefPanel").classList.add("hidden");
     document.getElementById("chiefLoginCard").classList.remove("hidden");
   }
@@ -3689,16 +3707,15 @@
     const roomsObj = schedule[key] || {};
 
     let activeCount = 0, markedCount = 0;
-    const divConsol = {};
     const makeLangRow = () => ({
       mal: { p: 0, t: 0 },
       san: { p: 0, t: 0 },
       ara: { p: 0, t: 0 },
       tot: { p: 0, t: 0 }
     });
+    const langByDiv = {};
     const langByClass = { 8: makeLangRow(), 9: makeLangRow(), 10: makeLangRow() };
     const langGrand = makeLangRow();
-    let divGrandP = 0, divGrandT = 0;
 
     ROOMS.forEach(room => {
       if (!roomsObj[room]) return;
@@ -3711,25 +3728,31 @@
 
       list.forEach(s => {
         const isPres = isMarked && !absSet.has(s.roll);
+        let lk = "mal";
+        if (s.lan.startsWith("Sanskrit")) lk = "san";
+        else if (s.lan.startsWith("Arabic")) lk = "ara";
 
-        if (!divConsol[s.div]) divConsol[s.div] = { p: 0, t: 0 };
-        divConsol[s.div].t++;
-        divGrandT++;
-        if (isPres) { divConsol[s.div].p++; divGrandP++; }
+        if (!langByDiv[s.div]) langByDiv[s.div] = makeLangRow();
+        const dRow = langByDiv[s.div];
+        dRow.tot.t++;
+        dRow[lk].t++;
+        if (isPres) {
+          dRow.tot.p++;
+          dRow[lk].p++;
+        }
 
         const cRow = langByClass[s.cls];
         if (cRow) {
           cRow.tot.t++;
           langGrand.tot.t++;
-          if (isPres) { cRow.tot.p++; langGrand.tot.p++; }
-
-          let lk = "mal";
-          if (s.lan.startsWith("Sanskrit")) lk = "san";
-          else if (s.lan.startsWith("Arabic")) lk = "ara";
-
           cRow[lk].t++;
           langGrand[lk].t++;
-          if (isPres) { cRow[lk].p++; langGrand[lk].p++; }
+          if (isPres) {
+            cRow.tot.p++;
+            langGrand.tot.p++;
+            cRow[lk].p++;
+            langGrand[lk].p++;
+          }
         }
       });
     });
@@ -3742,60 +3765,58 @@
       ? `<span class="small-muted">-</span>`
       : `<span style="color:var(--success);font-weight:700;">${b.p}</span>/${b.t}`;
 
+    const allDivKeys = sortDivKeys(Object.keys(langByDiv));
     let langHtml = `<table class="lang-consol-table">
       <colgroup>
-        <col style="width:16%;">
-        <col style="width:22%;">
-        <col style="width:20%;">
+        <col style="width:18%;">
+        <col style="width:21%;">
+        <col style="width:19%;">
         <col style="width:20%;">
         <col style="width:22%;">
       </colgroup>
       <thead>
         <tr>
-          <th>Cls</th>
+          <th>Div / Cls</th>
           <th>Mal</th>
           <th>San</th>
           <th>Ara</th>
           <th>Total</th>
         </tr>
       </thead><tbody>`;
+
     [8, 9, 10].forEach(c => {
+      const cDivs = allDivKeys.filter(d => parseInt(d, 10) === c);
+      if (!cDivs.length && langByClass[c].tot.t === 0) return;
+
+      cDivs.forEach(d => {
+        const dr = langByDiv[d];
+        langHtml += `<tr>
+          <td><b style="color:var(--primary);">${d}</b></td>
+          <td>${fmtPT(dr.mal)}</td>
+          <td>${fmtPT(dr.san)}</td>
+          <td>${fmtPT(dr.ara)}</td>
+          <td><b>${fmtPT(dr.tot)}</b></td>
+        </tr>`;
+      });
+
       const r = langByClass[c];
-      langHtml += `<tr>
-        <td><b>Cl ${c}</b></td>
+      langHtml += `<tr class="cls-subtotal-row">
+        <td>${c} Total</td>
         <td>${fmtPT(r.mal)}</td>
         <td>${fmtPT(r.san)}</td>
         <td>${fmtPT(r.ara)}</td>
-        <td><b>${fmtPT(r.tot)}</b></td>
+        <td>${fmtPT(r.tot)}</td>
       </tr>`;
     });
+
     langHtml += `<tr class="qp-total-row">
-      <td>TOT</td>
+      <td>TOTAL</td>
       <td>${fmtPT(langGrand.mal)}</td>
       <td>${fmtPT(langGrand.san)}</td>
       <td>${fmtPT(langGrand.ara)}</td>
       <td>${fmtPT(langGrand.tot)}</td>
     </tr></tbody></table>`;
     document.getElementById("chiefLangConsolidation").innerHTML = langHtml;
-
-    // 4-column Division-wise Present Consolidation table
-    const divKeys = sortDivKeys(Object.keys(divConsol));
-    let divRowsHtml = "";
-    for (let i = 0; i < divKeys.length; i += 4) {
-      divRowsHtml += `<tr>`;
-      for (let j = 0; j < 4; j++) {
-        const d = divKeys[i + j];
-        if (d) {
-          const st = divConsol[d];
-          divRowsHtml += `<td><span class="div4-name">${d}</span><span class="div4-val"><span style="color:var(--success);">${st.p}</span>/${st.t}</span></td>`;
-        } else {
-          divRowsHtml += `<td></td>`;
-        }
-      }
-      divRowsHtml += `</tr>`;
-    }
-    divRowsHtml += `<tr class="div4-total-row"><td colspan="4">Total Present: <span style="color:var(--success);">${divGrandP}</span> / ${divGrandT}</td></tr>`;
-    document.getElementById("chiefDivConsolidation").innerHTML = `<table class="div4-table"><tbody>${divRowsHtml}</tbody></table>`;
 
     // Detailed Absentees Table for selected date and session (compact tabular layout with larger readable font)
     const sessionAbsentees = [];
