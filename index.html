@@ -1155,6 +1155,23 @@
           </div>
         </div>
 
+        <div class="card hidden" id="chiefConsolidationCard">
+          <div class="between" style="margin-bottom:6px;">
+            <h3 style="margin:0;">Present / Total Consolidation</h3>
+            <span class="small-muted" id="chiefConsolNote"></span>
+          </div>
+
+          <div class="div-consol-box" style="margin-top:6px;">
+            <strong style="font-size:0.86rem;">Division-wise (Present / Total)</strong>
+            <div class="div-list-view" id="chiefDivConsolidation"></div>
+          </div>
+
+          <div class="div-consol-box" style="margin-bottom:0;">
+            <strong style="font-size:0.86rem;">Language-wise (Present / Total)</strong>
+            <div class="div-list-view" id="chiefLanConsolidation"></div>
+          </div>
+        </div>
+
         <div class="card">
           <h3>Room-wise Duties &amp; Attendance</h3>
           <div id="chiefOverviewTable"></div>
@@ -3380,15 +3397,18 @@
     const date = document.getElementById("chiefOverviewDate").value;
     const sess = document.getElementById("chiefOverviewSession").value;
     const detailsWrap = document.getElementById("chiefOverviewDetailsWrap");
+    const consolCard = document.getElementById("chiefConsolidationCard");
     const tableBox = document.getElementById("chiefOverviewTable");
 
     if (!date || !sess) {
       detailsWrap.classList.add("hidden");
+      consolCard.classList.add("hidden");
       tableBox.innerHTML = `<div class="empty-prompt">Select an <b>Exam Date</b> and <b>Session</b> above to view duties, attendance, absentees, and A4 PDFs.</div>`;
       return;
     }
 
     detailsWrap.classList.remove("hidden");
+    consolCard.classList.remove("hidden");
     const key = `${date}|${sess}`;
     const roomsObj = schedule[key] || {};
     document.getElementById("chiefOverviewClasses").textContent = `Exam for ${formatSessionClasses(key)}`;
@@ -3434,6 +3454,85 @@
     document.getElementById("chiefOvPresent").textContent = totalP;
     document.getElementById("chiefOvAbsent").textContent = totalA;
     tableBox.innerHTML = rowsHtml;
+
+    // Division-wise and Language-wise Present / Total Consolidation
+    const divMap = {};
+    const lanMap = {};
+    let grandElig = 0, grandPres = 0, grandAbs = 0;
+
+    ROOMS.forEach(room => {
+      if (!roomsObj[room]) return;
+      const list = getEligibleStudents(key, room);
+      const rec = attendanceDB[`${key}|${room}`];
+      const absSet = rec ? new Set(rec.absentees.map(a => a.roll)) : null;
+
+      list.forEach(s => {
+        grandElig++;
+        if (!divMap[s.div]) divMap[s.div] = { present: 0, absent: 0, total: 0 };
+        if (!lanMap[s.lan]) lanMap[s.lan] = { present: 0, absent: 0, total: 0 };
+        divMap[s.div].total++;
+        lanMap[s.lan].total++;
+
+        if (absSet) {
+          if (absSet.has(s.roll)) {
+            divMap[s.div].absent++;
+            lanMap[s.lan].absent++;
+            grandAbs++;
+          } else {
+            divMap[s.div].present++;
+            lanMap[s.lan].present++;
+            grandPres++;
+          }
+        }
+      });
+    });
+
+    document.getElementById("chiefConsolNote").textContent = `Marked: ${markedCount}/${activeCount} rooms`;
+
+    const divKeys = sortDivKeys(Object.keys(divMap));
+    const divRowsHtml = divKeys.map(d => {
+      const st = divMap[d];
+      const absTag = st.absent
+        ? `<span style="color:var(--danger);font-weight:700;">Abs: ${st.absent}</span>`
+        : `<span style="color:var(--muted);font-size:0.8rem;">Abs: 0</span>`;
+      return `<div class="div-list-row">
+        <span class="dname">${d}</span>
+        <span class="dnums"><span style="color:var(--success);">${st.present}</span> / ${st.total}</span>
+        <span>${absTag}</span>
+      </div>`;
+    }).join("");
+    const divTotalRow = `<div class="div-list-row total-row">
+      <span class="dname" style="color:var(--text);">Total</span>
+      <span class="dnums"><span style="color:var(--success);">${grandPres}</span> / ${grandElig}</span>
+      <span style="color:${grandAbs ? "var(--danger)" : "var(--success)"};">Abs: ${grandAbs}</span>
+    </div>`;
+    document.getElementById("chiefDivConsolidation").innerHTML = divRowsHtml + divTotalRow;
+
+    const lanOrder = ["Malayalam", "Sanskrit (O)", "Arabic (O)"];
+    const lanKeys = Object.keys(lanMap).sort((a, b) => {
+      const ia = lanOrder.indexOf(a), ib = lanOrder.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    const lanRowsHtml = lanKeys.map(l => {
+      const st = lanMap[l];
+      const absTag = st.absent
+        ? `<span style="color:var(--danger);font-weight:700;">Abs: ${st.absent}</span>`
+        : `<span style="color:var(--muted);font-size:0.8rem;">Abs: 0</span>`;
+      return `<div class="div-list-row">
+        <span class="dname" style="min-width:110px;">${l}</span>
+        <span class="dnums"><span style="color:var(--success);">${st.present}</span> / ${st.total}</span>
+        <span>${absTag}</span>
+      </div>`;
+    }).join("");
+    const lanTotalRow = `<div class="div-list-row total-row">
+      <span class="dname" style="color:var(--text);min-width:110px;">Total</span>
+      <span class="dnums"><span style="color:var(--success);">${grandPres}</span> / ${grandElig}</span>
+      <span style="color:${grandAbs ? "var(--danger)" : "var(--success)"};">Abs: ${grandAbs}</span>
+    </div>`;
+    document.getElementById("chiefLanConsolidation").innerHTML = lanRowsHtml + lanTotalRow;
   }
 
   /* ======================== UPDATE DUTY & RESERVE LIST ======================== */
