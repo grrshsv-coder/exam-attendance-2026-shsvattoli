@@ -1155,21 +1155,17 @@
           </div>
         </div>
 
-        <div class="card hidden" id="chiefConsolidationCard">
-          <div class="between" style="margin-bottom:6px;">
+        <div id="chiefConsolidationCard" class="card hidden">
+          <div class="between" style="margin-bottom:8px;">
             <h3 style="margin:0;">Present / Total Consolidation</h3>
-            <span class="small-muted" id="chiefConsolNote"></span>
+            <span class="small-muted" id="chiefConsolStatus"></span>
           </div>
 
-          <div class="div-consol-box" style="margin-top:6px;">
-            <strong style="font-size:0.86rem;">Division-wise (Present / Total)</strong>
-            <div class="div-list-view" id="chiefDivConsolidation"></div>
-          </div>
+          <div style="font-size:0.82rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Class 8, 9, 10)</div>
+          <div class="qp-table-wrap" id="chiefLangConsolidation"></div>
 
-          <div class="div-consol-box" style="margin-bottom:0;">
-            <strong style="font-size:0.86rem;">Language-wise (Present / Total)</strong>
-            <div class="div-list-view" id="chiefLanConsolidation"></div>
-          </div>
+          <div style="font-size:0.82rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">Division-wise</div>
+          <div id="chiefDivConsolidation"></div>
         </div>
 
         <div class="card">
@@ -3407,8 +3403,9 @@
       return;
     }
 
-    detailsWrap.classList.remove("hidden");
     consolCard.classList.remove("hidden");
+
+    detailsWrap.classList.remove("hidden");
     const key = `${date}|${sess}`;
     const roomsObj = schedule[key] || {};
     document.getElementById("chiefOverviewClasses").textContent = `Exam for ${formatSessionClasses(key)}`;
@@ -3455,84 +3452,98 @@
     document.getElementById("chiefOvAbsent").textContent = totalA;
     tableBox.innerHTML = rowsHtml;
 
-    // Division-wise and Language-wise Present / Total Consolidation
-    const divMap = {};
-    const lanMap = {};
-    let grandElig = 0, grandPres = 0, grandAbs = 0;
+    // Division-wise & Language-wise (Class 8, 9, 10) Present / Total Consolidation
+    const divConsol = {};
+    const makeLangRow = () => ({
+      mal: { p: 0, t: 0 },
+      san: { p: 0, t: 0 },
+      ara: { p: 0, t: 0 },
+      tot: { p: 0, t: 0 }
+    });
+    const langByClass = { 8: makeLangRow(), 9: makeLangRow(), 10: makeLangRow() };
+    const langGrand = makeLangRow();
+    let divGrandP = 0, divGrandT = 0;
 
     ROOMS.forEach(room => {
       if (!roomsObj[room]) return;
       const list = getEligibleStudents(key, room);
       const rec = attendanceDB[`${key}|${room}`];
-      const absSet = rec ? new Set(rec.absentees.map(a => a.roll)) : null;
+      const isMarked = Boolean(rec);
+      const absSet = new Set(isMarked ? rec.absentees.map(a => a.roll) : []);
 
       list.forEach(s => {
-        grandElig++;
-        if (!divMap[s.div]) divMap[s.div] = { present: 0, absent: 0, total: 0 };
-        if (!lanMap[s.lan]) lanMap[s.lan] = { present: 0, absent: 0, total: 0 };
-        divMap[s.div].total++;
-        lanMap[s.lan].total++;
+        const isPres = isMarked && !absSet.has(s.roll);
 
-        if (absSet) {
-          if (absSet.has(s.roll)) {
-            divMap[s.div].absent++;
-            lanMap[s.lan].absent++;
-            grandAbs++;
-          } else {
-            divMap[s.div].present++;
-            lanMap[s.lan].present++;
-            grandPres++;
-          }
+        if (!divConsol[s.div]) divConsol[s.div] = { p: 0, t: 0 };
+        divConsol[s.div].t++;
+        divGrandT++;
+        if (isPres) { divConsol[s.div].p++; divGrandP++; }
+
+        const cRow = langByClass[s.cls];
+        if (cRow) {
+          cRow.tot.t++;
+          langGrand.tot.t++;
+          if (isPres) { cRow.tot.p++; langGrand.tot.p++; }
+
+          let lk = "mal";
+          if (s.lan.startsWith("Sanskrit")) lk = "san";
+          else if (s.lan.startsWith("Arabic")) lk = "ara";
+
+          cRow[lk].t++;
+          langGrand[lk].t++;
+          if (isPres) { cRow[lk].p++; langGrand[lk].p++; }
         }
       });
     });
 
-    document.getElementById("chiefConsolNote").textContent = `Marked: ${markedCount}/${activeCount} rooms`;
+    document.getElementById("chiefConsolStatus").textContent = markedCount === activeCount
+      ? `All ${activeCount} rooms marked`
+      : `${markedCount}/${activeCount} rooms marked`;
 
-    const divKeys = sortDivKeys(Object.keys(divMap));
-    const divRowsHtml = divKeys.map(d => {
-      const st = divMap[d];
-      const absTag = st.absent
-        ? `<span style="color:var(--danger);font-weight:700;">Abs: ${st.absent}</span>`
-        : `<span style="color:var(--muted);font-size:0.8rem;">Abs: 0</span>`;
+    const fmtPT = (b) => b.t === 0
+      ? `<span class="small-muted">-</span>`
+      : `<span style="color:var(--success);font-weight:700;">${b.p}</span>/${b.t}`;
+
+    let langHtml = `<table class="qp-table" style="min-width:0;"><thead>
+      <tr>
+        <th>Class</th>
+        <th>Malayalam</th>
+        <th>Sanskrit (O)</th>
+        <th>Arabic (O)</th>
+        <th>Total</th>
+      </tr>
+    </thead><tbody>`;
+    [8, 9, 10].forEach(c => {
+      const r = langByClass[c];
+      langHtml += `<tr>
+        <td><b>Class ${c}</b></td>
+        <td>${fmtPT(r.mal)}</td>
+        <td>${fmtPT(r.san)}</td>
+        <td>${fmtPT(r.ara)}</td>
+        <td><b>${fmtPT(r.tot)}</b></td>
+      </tr>`;
+    });
+    langHtml += `<tr class="qp-total-row">
+      <td>TOTAL</td>
+      <td>${fmtPT(langGrand.mal)}</td>
+      <td>${fmtPT(langGrand.san)}</td>
+      <td>${fmtPT(langGrand.ara)}</td>
+      <td>${fmtPT(langGrand.tot)}</td>
+    </tr></tbody></table>`;
+    document.getElementById("chiefLangConsolidation").innerHTML = langHtml;
+
+    const divKeys = sortDivKeys(Object.keys(divConsol));
+    let divHtml = `<div class="div-list-view">` + divKeys.map(d => {
+      const st = divConsol[d];
       return `<div class="div-list-row">
         <span class="dname">${d}</span>
-        <span class="dnums"><span style="color:var(--success);">${st.present}</span> / ${st.total}</span>
-        <span>${absTag}</span>
+        <span class="dnums"><span style="color:var(--success);">${st.p}</span> / ${st.t}</span>
       </div>`;
-    }).join("");
-    const divTotalRow = `<div class="div-list-row total-row">
+    }).join("") + `<div class="div-list-row total-row">
       <span class="dname" style="color:var(--text);">Total</span>
-      <span class="dnums"><span style="color:var(--success);">${grandPres}</span> / ${grandElig}</span>
-      <span style="color:${grandAbs ? "var(--danger)" : "var(--success)"};">Abs: ${grandAbs}</span>
-    </div>`;
-    document.getElementById("chiefDivConsolidation").innerHTML = divRowsHtml + divTotalRow;
-
-    const lanOrder = ["Malayalam", "Sanskrit (O)", "Arabic (O)"];
-    const lanKeys = Object.keys(lanMap).sort((a, b) => {
-      const ia = lanOrder.indexOf(a), ib = lanOrder.indexOf(b);
-      if (ia !== -1 && ib !== -1) return ia - ib;
-      if (ia !== -1) return -1;
-      if (ib !== -1) return 1;
-      return a.localeCompare(b);
-    });
-    const lanRowsHtml = lanKeys.map(l => {
-      const st = lanMap[l];
-      const absTag = st.absent
-        ? `<span style="color:var(--danger);font-weight:700;">Abs: ${st.absent}</span>`
-        : `<span style="color:var(--muted);font-size:0.8rem;">Abs: 0</span>`;
-      return `<div class="div-list-row">
-        <span class="dname" style="min-width:110px;">${l}</span>
-        <span class="dnums"><span style="color:var(--success);">${st.present}</span> / ${st.total}</span>
-        <span>${absTag}</span>
-      </div>`;
-    }).join("");
-    const lanTotalRow = `<div class="div-list-row total-row">
-      <span class="dname" style="color:var(--text);min-width:110px;">Total</span>
-      <span class="dnums"><span style="color:var(--success);">${grandPres}</span> / ${grandElig}</span>
-      <span style="color:${grandAbs ? "var(--danger)" : "var(--success)"};">Abs: ${grandAbs}</span>
-    </div>`;
-    document.getElementById("chiefLanConsolidation").innerHTML = lanRowsHtml + lanTotalRow;
+      <span class="dnums"><span style="color:var(--success);">${divGrandP}</span> / ${divGrandT}</span>
+    </div></div>`;
+    document.getElementById("chiefDivConsolidation").innerHTML = divHtml;
   }
 
   /* ======================== UPDATE DUTY & RESERVE LIST ======================== */
