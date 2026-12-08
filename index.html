@@ -1502,17 +1502,18 @@
   let dutyNotifs = JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTIFS) || "{}");
   let movedReserveMap = JSON.parse(localStorage.getItem(STORAGE_KEYS.MOVED_RESERVE) || "{}");
   let chiefResetUnlocked = JSON.parse(localStorage.getItem(STORAGE_KEYS.UNLOCKED) || "{}");
-  // Exam Date & Time Helpers (Year 2026; FN = 10:00 AM, AN = 2:00 PM; Auto-confirm after 45 mins)
+  // Exam Date & Time Helpers (Year 2026; FN = 9:45 AM, AN = 1:45 PM; Auto-confirm after 60 mins)
   const EXAM_YEAR = 2026;
-  const AUTO_CONFIRM_MS = 45 * 60 * 1000; // 45 minutes
+  const AUTO_CONFIRM_MS = 60 * 60 * 1000; // 60 minutes
 
   function getExamWindow(sessionKey) {
     const [dateStr, sess] = sessionKey.split("|");
     const dm = dateStr.split(" ")[0].split("/"); // e.g. "8/12" -> day=8, month=12
     const day = parseInt(dm[0], 10);
     const month = parseInt(dm[1], 10) - 1;
-    const startHour = sess === "FN" ? 10 : 14;
-    const start = new Date(EXAM_YEAR, month, day, startHour, 0, 0, 0);
+    const startHour = sess === "FN" ? 9 : 13;
+    const startMinute = 45;
+    const start = new Date(EXAM_YEAR, month, day, startHour, startMinute, 0, 0);
     const end = new Date(start.getTime() + AUTO_CONFIRM_MS);
     return { start, end };
   }
@@ -1536,7 +1537,7 @@
     return Boolean(chiefResetUnlocked[`${sessionKey}|${room}`]);
   }
 
-  // Automatically confirm any Draft attendance whose 45-minute window has elapsed
+  // Automatically confirm any Draft attendance whose 60-minute window has elapsed
   function runAutoConfirmCheck() {
     let changed = false;
     Object.keys(attendanceDB).forEach(attKey => {
@@ -2062,7 +2063,7 @@
           } else {
             // Upcoming
             cardClass = "duty-inactive";
-            const timeHint = sess === "FN" ? "10:00 AM" : "2:00 PM";
+            const timeHint = sess === "FN" ? "9:45 AM" : "1:45 PM";
             statusTag = `<span class="badge badge-gray">Starts ${timeHint} • Number of Students: ${eligibleCount}</span>`;
             btnHtml = `<button class="btn btn-sm btn-outline" style="width:auto;" disabled>Inactive</button>`;
           }
@@ -2120,7 +2121,7 @@
     const timeStatus = getExamTimeStatus(sessionKey);
     const unlockedByChief = isSlotChiefUnlocked(sessionKey, room);
     if (timeStatus === "upcoming" && !unlockedByChief) {
-      showAppAlert("This exam has not started yet. FN starts at 10:00 AM and AN starts at 2:00 PM.", { title: "Exam Not Started", type: "warning" });
+      showAppAlert("This exam has not started yet. FN starts at 9:45 AM and AN starts at 1:45 PM.", { title: "Exam Not Started", type: "warning" });
       return;
     }
     const existing = attendanceDB[`${sessionKey}|${room}`];
