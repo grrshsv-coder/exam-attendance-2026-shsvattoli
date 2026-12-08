@@ -749,27 +749,99 @@
       border-top: 2px solid #1e3a8a;
       padding: 8px 6px;
     }
+    .lang-consol-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 0.84rem;
+      margin-top: 4px;
+    }
+    .lang-consol-table th, .lang-consol-table td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 2px;
+      text-align: center;
+      vertical-align: middle;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .lang-consol-table th {
+      background: #f1f5f9;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.78rem;
+    }
+    .lang-consol-table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .lang-consol-table tr.qp-total-row td {
+      background: #dbeafe;
+      font-weight: 800;
+      border-top: 2px solid #1e3a8a;
+    }
+    @media (max-width: 400px) {
+      .lang-consol-table { font-size: 0.76rem; }
+      .lang-consol-table th { font-size: 0.72rem; padding: 5px 1px; }
+      .lang-consol-table td { padding: 5px 1px; }
+    }
     .abs-detail-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.95rem;
+      table-layout: fixed;
+      font-size: 0.94rem;
       line-height: 1.35;
+      margin-top: 6px;
     }
     .abs-detail-table th, .abs-detail-table td {
       border: 1px solid #cbd5e1;
-      padding: 8px 10px;
+      padding: 8px 6px;
       text-align: left;
-      vertical-align: middle;
-      white-space: nowrap;
+      vertical-align: top;
+      white-space: normal;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
     }
     .abs-detail-table th {
       background: #eff6ff;
       color: #1e3a8a;
       font-weight: 800;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
+      vertical-align: middle;
     }
     .abs-detail-table tr:nth-child(even) td {
       background: #f8fafc;
+    }
+    .abs-stu-name {
+      font-weight: 800;
+      font-size: 0.96rem;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .abs-div-tag {
+      display: inline-block;
+      background: #dbeafe;
+      color: #1e40af;
+      font-weight: 800;
+      font-size: 0.82rem;
+      padding: 1px 6px;
+      border-radius: 5px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .abs-stu-meta {
+      font-size: 0.84rem;
+      color: #334155;
+      margin-top: 3px;
+    }
+    .abs-room-txt {
+      font-weight: 800;
+      font-size: 0.9rem;
+      color: var(--primary);
+    }
+    .abs-invig-txt {
+      font-size: 0.8rem;
+      color: #334155;
+      margin-top: 2px;
+      line-height: 1.25;
     }
     /* ==================== IN-APP A4 PDF VIEWER PAGE ==================== */
     #pdf-preview-page {
@@ -1250,7 +1322,7 @@
           </div>
 
           <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Class 8, 9, 10)</div>
-          <div class="qp-table-wrap" id="chiefLangConsolidation"></div>
+          <div id="chiefLangConsolidation"></div>
 
           <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">Division-wise</div>
           <div id="chiefDivConsolidation"></div>
@@ -1631,6 +1703,31 @@
     return "ended";
   }
 
+  function getDefaultDateAndSession() {
+    const now = new Date();
+    const day = now.getDate();
+    const month = now.getMonth() + 1;
+    const todayKey = `${day}/${month}`;
+
+    let defaultDate = DATES.find(d => d.split(" ")[0] === todayKey) || "";
+    if (!defaultDate) {
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      let nextDate = "";
+      for (let i = 0; i < DATES.length; i++) {
+        const [dPart, mPart] = DATES[i].split(" ")[0].split("/").map(n => parseInt(n, 10));
+        const dt = new Date(EXAM_YEAR, mPart - 1, dPart).getTime();
+        if (dt >= todayStart) {
+          nextDate = DATES[i];
+          break;
+        }
+      }
+      defaultDate = nextDate || DATES[DATES.length - 1];
+    }
+
+    const defaultSession = now.getHours() < 13 ? "FN" : "AN";
+    return { date: defaultDate, sess: defaultSession };
+  }
+
   if (chiefResetUnlocked["8/12 TUE|FN|ROOM 16"]) {
     delete chiefResetUnlocked["8/12 TUE|FN|ROOM 16"];
     localStorage.setItem(STORAGE_KEYS.UNLOCKED, JSON.stringify(chiefResetUnlocked));
@@ -1846,6 +1943,19 @@
       const el = document.getElementById(id);
       el.innerHTML = `<option value="">-- Select Date --</option>`;
       DATES.forEach(d => { el.innerHTML += `<option value="${d}">${d}</option>`; });
+    });
+
+    const defSlot = getDefaultDateAndSession();
+    [
+      ["pubDateSelect", "pubSessionSelect"],
+      ["chiefOverviewDate", "chiefOverviewSession"],
+      ["chiefAbsDate", "chiefAbsSession"],
+      ["admDate", "admSession"],
+      ["paperDateSelect", "paperSessionSelect"],
+      ["finderDateSelect", "finderSessionSelect"]
+    ].forEach(([dId, sId]) => {
+      document.getElementById(dId).value = defSlot.date;
+      document.getElementById(sId).value = defSlot.sess;
     });
 
     const tFilter = document.getElementById("invigDateFilter");
@@ -3374,10 +3484,11 @@
     document.getElementById("chiefPinInput").value = "";
     document.getElementById("chiefLoginCard").classList.add("hidden");
     document.getElementById("chiefPanel").classList.remove("hidden");
-    document.getElementById("chiefOverviewDate").value = "";
-    document.getElementById("chiefOverviewSession").value = "";
-    document.getElementById("chiefAbsDate").value = "";
-    document.getElementById("chiefAbsSession").value = "";
+    const def = getDefaultDateAndSession();
+    document.getElementById("chiefOverviewDate").value = def.date;
+    document.getElementById("chiefOverviewSession").value = def.sess;
+    document.getElementById("chiefAbsDate").value = def.date;
+    document.getElementById("chiefAbsSession").value = def.sess;
     openChiefPage("home");
   }
 
@@ -3392,6 +3503,7 @@
       document.getElementById(`chief-page-${p}`).classList.toggle("hidden", p !== page);
     });
     const sub = document.getElementById("chiefSubTitle");
+    const def = getDefaultDateAndSession();
     if (page === "home") {
       sub.textContent = "Overview, Duties, Attendance & Reports";
       renderChiefOverview();
@@ -3399,15 +3511,13 @@
       sub.textContent = "Present Consolidation & Absentees List";
       const ovDate = document.getElementById("chiefOverviewDate").value;
       const ovSess = document.getElementById("chiefOverviewSession").value;
-      if (ovDate && ovSess) {
-        document.getElementById("chiefAbsDate").value = ovDate;
-        document.getElementById("chiefAbsSession").value = ovSess;
-      }
+      document.getElementById("chiefAbsDate").value = ovDate || def.date;
+      document.getElementById("chiefAbsSession").value = ovSess || def.sess;
       renderChiefAbsenteesPage();
     } else if (page === "duty") {
       sub.textContent = "Update Exam Duty & Reserve List";
-      document.getElementById("admDate").value = "";
-      document.getElementById("admSession").value = "";
+      document.getElementById("admDate").value = def.date;
+      document.getElementById("admSession").value = def.sess;
       document.getElementById("admRoom").value = "";
       document.getElementById("admInvigilator").value = "";
       document.getElementById("admInvigilator").disabled = true;
@@ -3417,13 +3527,13 @@
       renderReserveList();
     } else if (page === "papers") {
       sub.textContent = "Answer Paper Receipt Consolidation";
-      document.getElementById("paperDateSelect").value = "";
-      document.getElementById("paperSessionSelect").value = "";
+      document.getElementById("paperDateSelect").value = def.date;
+      document.getElementById("paperSessionSelect").value = def.sess;
       renderPaperReceipt();
     } else if (page === "finder") {
       sub.textContent = "Student & Class Division Lookup";
-      document.getElementById("finderDateSelect").value = "";
-      document.getElementById("finderSessionSelect").value = "";
+      document.getElementById("finderDateSelect").value = def.date;
+      document.getElementById("finderSessionSelect").value = def.sess;
       document.getElementById("finderSearchInput").value = "";
       document.getElementById("finderDivSelect").value = "";
       renderStudentFinder();
@@ -3632,19 +3742,27 @@
       ? `<span class="small-muted">-</span>`
       : `<span style="color:var(--success);font-weight:700;">${b.p}</span>/${b.t}`;
 
-    let langHtml = `<table class="qp-table" style="min-width:0; font-size:0.86rem;"><thead>
-      <tr>
-        <th>Class</th>
-        <th>Malayalam</th>
-        <th>Sanskrit (O)</th>
-        <th>Arabic (O)</th>
-        <th>Total</th>
-      </tr>
-    </thead><tbody>`;
+    let langHtml = `<table class="lang-consol-table">
+      <colgroup>
+        <col style="width:16%;">
+        <col style="width:22%;">
+        <col style="width:20%;">
+        <col style="width:20%;">
+        <col style="width:22%;">
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Cls</th>
+          <th>Mal</th>
+          <th>San</th>
+          <th>Ara</th>
+          <th>Total</th>
+        </tr>
+      </thead><tbody>`;
     [8, 9, 10].forEach(c => {
       const r = langByClass[c];
       langHtml += `<tr>
-        <td><b>Class ${c}</b></td>
+        <td><b>Cl ${c}</b></td>
         <td>${fmtPT(r.mal)}</td>
         <td>${fmtPT(r.san)}</td>
         <td>${fmtPT(r.ara)}</td>
@@ -3652,7 +3770,7 @@
       </tr>`;
     });
     langHtml += `<tr class="qp-total-row">
-      <td>TOTAL</td>
+      <td>TOT</td>
       <td>${fmtPT(langGrand.mal)}</td>
       <td>${fmtPT(langGrand.san)}</td>
       <td>${fmtPT(langGrand.ara)}</td>
@@ -3722,36 +3840,37 @@
     } else if (sessionAbsentees.length === 0) {
       absTableEl.innerHTML = `<div class="empty-prompt">No absentees recorded for <b>${date} (${sess})</b> (${markedCount}/${activeCount} rooms marked).</div>`;
     } else {
-      let absHtml = `<div class="qp-table-wrap"><table class="abs-detail-table"><thead>
-        <tr>
-          <th style="text-align:center;">Sl</th>
-          <th>Div</th>
-          <th>Student Name</th>
-          <th style="text-align:center;">GN</th>
-          <th>Medium</th>
-          <th>Language</th>
-          <th>Room</th>
-          <th>Invigilator</th>
-          <th>State</th>
-        </tr>
-      </thead><tbody>`;
+      let absHtml = `<table class="abs-detail-table">
+        <colgroup>
+          <col style="width:11%;">
+          <col style="width:58%;">
+          <col style="width:31%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th style="text-align:center;">Sl</th>
+            <th>Student Details</th>
+            <th>Room &amp; Duty</th>
+          </tr>
+        </thead><tbody>`;
       sessionAbsentees.forEach((a, idx) => {
         const stBadge = a.confirmed
           ? `<span class="badge badge-lock">Confirmed</span>`
           : `<span class="badge badge-ok">Draft</span>`;
         absHtml += `<tr>
-          <td style="text-align:center;font-weight:700;">${idx + 1}</td>
-          <td><b style="color:var(--primary);">${a.div}</b></td>
-          <td><b>${a.name}</b></td>
-          <td style="text-align:center;">${a.gn}</td>
-          <td>${a.med}</td>
-          <td>${a.lan}</td>
-          <td><b style="color:var(--primary);">${a.room}</b></td>
-          <td><b>${a.invigCode}</b> (${a.invigName})</td>
-          <td>${stBadge}</td>
+          <td style="text-align:center;font-weight:800;vertical-align:middle;">${idx + 1}</td>
+          <td>
+            <div class="abs-stu-name"><span class="abs-div-tag">${a.div}</span>${a.name}</div>
+            <div class="abs-stu-meta">${a.gn} • ${a.med} • ${a.lan}</div>
+          </td>
+          <td>
+            <div class="abs-room-txt">${a.room}</div>
+            <div class="abs-invig-txt"><b>${a.invigCode}</b> ${a.invigName}</div>
+            <div style="margin-top:3px;">${stBadge}</div>
+          </td>
         </tr>`;
       });
-      absHtml += `</tbody></table></div>`;
+      absHtml += `</tbody></table>`;
       absTableEl.innerHTML = absHtml;
     }
   }
