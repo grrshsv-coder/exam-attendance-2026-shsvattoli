@@ -6,6 +6,7 @@
   <title>Exam Portal SHSV</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <style>
     :root {
       --primary: #1d4ed8;
@@ -1312,7 +1313,10 @@
             <button class="class-tab" onclick="setQPClassFilter(8, this)">Class 8</button>
           </div>
 
-          <button class="btn btn-primary" style="margin-top:4px;" onclick="openQPConsolidationPDFPage()">📄 Generate Question Paper Consolidation A4 PDF</button>
+          <div class="row" style="margin-top:6px;">
+            <button class="btn btn-primary" onclick="openQPConsolidationPDFPage()">📄 Generate A4 PDF</button>
+            <button class="btn btn-success" onclick="downloadQPConsolidationExcel()">📊 Download Excel</button>
+          </div>
         </div>
 
         <div class="card">
@@ -4002,6 +4006,108 @@
       </div>`;
 
     showPDFPage("A4 Question Paper Consolidation", a4Html, { type: "qp", landscape: true });
+  }
+
+  function downloadQPConsolidationExcel() {
+    const data = computeQPConsolidationData();
+    const nowStr = new Date().toLocaleString();
+    const grandTot = data.totals[10].total + data.totals[9].total + data.totals[8].total;
+
+    const roomAoa = [
+      ["QUESTION PAPER CONSOLIDATION — MEDIUM & LANGUAGE (Exam Portal SHSV)"],
+      [`Class 10: ${data.totals[10].total} | Class 9: ${data.totals[9].total} | Class 8: ${data.totals[8].total} | Grand Total: ${grandTot} | Generated: ${nowStr}`],
+      ["ROOM", "CLASS 10", "", "", "", "", "CLASS 9", "", "", "", "", "CLASS 8", "", "", "", ""],
+      ["", "MEDIUM", "", "LANGUAGE", "", "", "MEDIUM", "", "LANGUAGE", "", "", "MEDIUM", "", "LANGUAGE", "", ""],
+      [
+        "",
+        "Malayalam", "English", "Malayalam", "Sanskrit (O)", "Arabic (O)",
+        "Malayalam", "English", "Malayalam", "Sanskrit (O)", "Arabic (O)",
+        "Malayalam", "English", "Malayalam", "Sanskrit (O)", "Arabic (O)"
+      ]
+    ];
+
+    data.rows.forEach(r => {
+      roomAoa.push([
+        r.roomNum,
+        r[10].medMal, r[10].medEng, r[10].lanMal, r[10].lanSan, r[10].lanAra,
+        r[9].medMal,  r[9].medEng,  r[9].lanMal,  r[9].lanSan,  r[9].lanAra,
+        r[8].medMal,  r[8].medEng,  r[8].lanMal,  r[8].lanSan,  r[8].lanAra
+      ]);
+    });
+
+    roomAoa.push([
+      "TOTAL",
+      data.totals[10].medMal, data.totals[10].medEng, data.totals[10].lanMal, data.totals[10].lanSan, data.totals[10].lanAra,
+      data.totals[9].medMal,  data.totals[9].medEng,  data.totals[9].lanMal,  data.totals[9].lanSan,  data.totals[9].lanAra,
+      data.totals[8].medMal,  data.totals[8].medEng,  data.totals[8].lanMal,  data.totals[8].lanSan,  data.totals[8].lanAra
+    ]);
+
+    const summaryAoa = [
+      ["OVERALL QUESTION PAPER SUMMARY — Exam Portal SHSV"],
+      [`Generated: ${nowStr}`],
+      ["Class", "Medium: Malayalam", "Medium: English", "Language: Malayalam", "Language: Sanskrit (O)", "Language: Arabic (O)", "Total"]
+    ];
+    let gMedMal = 0, gMedEng = 0, gLanMal = 0, gLanSan = 0, gLanAra = 0, gTot = 0;
+    [10, 9, 8].forEach(c => {
+      const t = data.totals[c];
+      gMedMal += t.medMal; gMedEng += t.medEng;
+      gLanMal += t.lanMal; gLanSan += t.lanSan; gLanAra += t.lanAra; gTot += t.total;
+      summaryAoa.push([`Class ${c}`, t.medMal, t.medEng, t.lanMal, t.lanSan, t.lanAra, t.total]);
+    });
+    summaryAoa.push(["TOTAL", gMedMal, gMedEng, gLanMal, gLanSan, gLanAra, gTot]);
+
+    if (typeof XLSX !== "undefined") {
+      const wb = XLSX.utils.book_new();
+
+      const wsRoom = XLSX.utils.aoa_to_sheet(roomAoa);
+      wsRoom["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 15 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 15 } },
+        { s: { r: 2, c: 0 }, e: { r: 4, c: 0 } },
+        { s: { r: 2, c: 1 }, e: { r: 2, c: 5 } },
+        { s: { r: 2, c: 6 }, e: { r: 2, c: 10 } },
+        { s: { r: 2, c: 11 }, e: { r: 2, c: 15 } },
+        { s: { r: 3, c: 1 }, e: { r: 3, c: 2 } },
+        { s: { r: 3, c: 3 }, e: { r: 3, c: 5 } },
+        { s: { r: 3, c: 6 }, e: { r: 3, c: 7 } },
+        { s: { r: 3, c: 8 }, e: { r: 3, c: 10 } },
+        { s: { r: 3, c: 11 }, e: { r: 3, c: 12 } },
+        { s: { r: 3, c: 13 }, e: { r: 3, c: 15 } }
+      ];
+      wsRoom["!cols"] = [
+        { wch: 9 },
+        { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 12 }, { wch: 11 },
+        { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 12 }, { wch: 11 },
+        { wch: 11 }, { wch: 9 }, { wch: 11 }, { wch: 12 }, { wch: 11 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsRoom, "Room-wise Consolidation");
+
+      const wsSummary = XLSX.utils.aoa_to_sheet(summaryAoa);
+      wsSummary["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }
+      ];
+      wsSummary["!cols"] = [
+        { wch: 12 }, { wch: 18 }, { wch: 16 }, { wch: 20 }, { wch: 22 }, { wch: 20 }, { wch: 10 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsSummary, "Overall Summary");
+
+      XLSX.writeFile(wb, "Question_Paper_Consolidation.xlsx");
+    } else {
+      // Offline CSV fallback if SheetJS CDN is unreachable
+      const csv = roomAoa.map(row =>
+        row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")
+      ).join("\r\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Question_Paper_Consolidation.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
   }
 
   /* ======================== PIN RESET ======================== */
