@@ -715,6 +715,62 @@
       font-weight: 800;
       border-top: 2px solid #1e3a8a;
     }
+    .div4-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 0.88rem;
+      margin-top: 6px;
+    }
+    .div4-table td {
+      border: 1px solid #cbd5e1;
+      padding: 7px 3px;
+      text-align: center;
+      background: #fff;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .div4-table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .div4-table .div4-name {
+      font-weight: 800;
+      color: var(--primary);
+      margin-right: 4px;
+    }
+    .div4-table .div4-val {
+      font-weight: 700;
+      color: var(--text);
+    }
+    .div4-table tr.div4-total-row td {
+      background: #dbeafe;
+      font-weight: 800;
+      font-size: 0.94rem;
+      border-top: 2px solid #1e3a8a;
+      padding: 8px 6px;
+    }
+    .abs-detail-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      line-height: 1.35;
+    }
+    .abs-detail-table th, .abs-detail-table td {
+      border: 1px solid #cbd5e1;
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    .abs-detail-table th {
+      background: #eff6ff;
+      color: #1e3a8a;
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+    .abs-detail-table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
     /* ==================== IN-APP A4 PDF VIEWER PAGE ==================== */
     #pdf-preview-page {
       position: fixed;
@@ -1121,6 +1177,7 @@
             <button class="btn btn-teal" onclick="openChiefPage('papers')">📑 Answer Paper Receipt</button>
             <button class="btn btn-outline" onclick="openChiefPage('finder')">🔍 Find Student / Division</button>
             <button class="btn btn-warning" onclick="openChiefPage('pin')">🔑 PIN Reset</button>
+            <button class="btn btn-danger" style="grid-column: 1 / -1;" onclick="openChiefPage('absentees')">👥 Absentees</button>
             <button class="btn btn-success" style="grid-column: 1 / -1;" onclick="openChiefPage('qp')">📝 Question Paper Consolidation (Medium &amp; Language)</button>
           </div>
         </div>
@@ -1155,16 +1212,47 @@
           </div>
         </div>
 
+        <div class="card">
+          <h3>Room-wise Duties &amp; Attendance</h3>
+          <div id="chiefOverviewTable"></div>
+        </div>
+      </div>
+
+      <!-- EXAM CHIEF SUB-PAGE: PRESENT CONSOLIDATION & ABSENTEES -->
+      <div id="chief-page-absentees" class="hidden">
+        <div class="card">
+          <div class="between" style="margin-bottom:10px;">
+            <button class="btn btn-sm btn-outline" onclick="openChiefPage('home')">← Back to Exam Chief</button>
+            <span class="badge badge-red">Absentees</span>
+          </div>
+          <h3>Present / Total Consolidation &amp; Absentees</h3>
+          <div class="row">
+            <div>
+              <label for="chiefAbsDate">Exam Date</label>
+              <select id="chiefAbsDate" onchange="renderChiefAbsenteesPage()"></select>
+            </div>
+            <div>
+              <label for="chiefAbsSession">Session</label>
+              <select id="chiefAbsSession" onchange="renderChiefAbsenteesPage()">
+                <option value="">-- Select Session --</option>
+                <option value="FN">FN (Forenoon)</option>
+                <option value="AN">AN (Afternoon)</option>
+              </select>
+            </div>
+          </div>
+          <div id="chiefAbsPrompt" class="empty-prompt" style="margin-top:8px;">Select an <b>Exam Date</b> and <b>Session</b> above to view present consolidation and absentees list.</div>
+        </div>
+
         <div id="chiefConsolidationCard" class="card hidden">
           <div class="between" style="margin-bottom:8px;">
             <h3 style="margin:0;">Present / Total Consolidation</h3>
             <span class="small-muted" id="chiefConsolStatus"></span>
           </div>
 
-          <div style="font-size:0.82rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Class 8, 9, 10)</div>
+          <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:6px 0 6px;">Language-wise (Class 8, 9, 10)</div>
           <div class="qp-table-wrap" id="chiefLangConsolidation"></div>
 
-          <div style="font-size:0.82rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">Division-wise</div>
+          <div style="font-size:0.84rem; font-weight:700; color:var(--muted); margin:12px 0 6px;">Division-wise</div>
           <div id="chiefDivConsolidation"></div>
         </div>
 
@@ -1174,11 +1262,6 @@
             <span class="badge badge-red" id="chiefAbsenteesCountBadge">0 Absent</span>
           </div>
           <div id="chiefAbsenteesTable"></div>
-        </div>
-
-        <div class="card">
-          <h3>Room-wise Duties &amp; Attendance</h3>
-          <div id="chiefOverviewTable"></div>
         </div>
       </div>
 
@@ -1696,6 +1779,7 @@
       renderPublicDivAbsentees();
       if (isChiefLoggedIn) {
         renderChiefOverview();
+        renderChiefAbsenteesPage();
         renderReserveList();
         renderChiefPinList();
       }
@@ -1757,7 +1841,7 @@
       admInvigSel.innerHTML += `<option value="${t.code}">${t.code} - ${t.name}</option>`;
     });
 
-    const dateSelectIds = ["pubDateSelect", "chiefOverviewDate", "admDate", "paperDateSelect", "finderDateSelect"];
+    const dateSelectIds = ["pubDateSelect", "chiefOverviewDate", "chiefAbsDate", "admDate", "paperDateSelect", "finderDateSelect"];
     dateSelectIds.forEach(id => {
       const el = document.getElementById(id);
       el.innerHTML = `<option value="">-- Select Date --</option>`;
@@ -1799,6 +1883,7 @@
       renderPublicDivAbsentees();
       if (isChiefLoggedIn) {
         renderChiefOverview();
+        renderChiefAbsenteesPage();
         renderReserveList();
       }
     });
@@ -1832,6 +1917,7 @@
     if (tab === "public") { renderPublicView(); renderPublicDivAbsentees(); renderPublicDivRooms(); }
     if (tab === "chief" && isChiefLoggedIn) {
       renderChiefOverview();
+      renderChiefAbsenteesPage();
     }
     syncFromCloud(false);
   }
@@ -3290,6 +3376,8 @@
     document.getElementById("chiefPanel").classList.remove("hidden");
     document.getElementById("chiefOverviewDate").value = "";
     document.getElementById("chiefOverviewSession").value = "";
+    document.getElementById("chiefAbsDate").value = "";
+    document.getElementById("chiefAbsSession").value = "";
     openChiefPage("home");
   }
 
@@ -3300,13 +3388,22 @@
   }
 
   function openChiefPage(page) {
-    ["home", "duty", "papers", "finder", "pin", "qp"].forEach(p => {
+    ["home", "absentees", "duty", "papers", "finder", "pin", "qp"].forEach(p => {
       document.getElementById(`chief-page-${p}`).classList.toggle("hidden", p !== page);
     });
     const sub = document.getElementById("chiefSubTitle");
     if (page === "home") {
       sub.textContent = "Overview, Duties, Attendance & Reports";
       renderChiefOverview();
+    } else if (page === "absentees") {
+      sub.textContent = "Present Consolidation & Absentees List";
+      const ovDate = document.getElementById("chiefOverviewDate").value;
+      const ovSess = document.getElementById("chiefOverviewSession").value;
+      if (ovDate && ovSess) {
+        document.getElementById("chiefAbsDate").value = ovDate;
+        document.getElementById("chiefAbsSession").value = ovSess;
+      }
+      renderChiefAbsenteesPage();
     } else if (page === "duty") {
       sub.textContent = "Update Exam Duty & Reserve List";
       document.getElementById("admDate").value = "";
@@ -3390,6 +3487,7 @@
     chiefResetUnlocked[attKey] = true;
     saveState();
     renderChiefOverview();
+    renderChiefAbsenteesPage();
     renderPublicView();
     renderPublicDivAbsentees();
     if (currentInvig) renderInvigDuties();
@@ -3401,20 +3499,13 @@
     const date = document.getElementById("chiefOverviewDate").value;
     const sess = document.getElementById("chiefOverviewSession").value;
     const detailsWrap = document.getElementById("chiefOverviewDetailsWrap");
-    const consolCard = document.getElementById("chiefConsolidationCard");
-    const absCard = document.getElementById("chiefAbsenteesCard");
     const tableBox = document.getElementById("chiefOverviewTable");
 
     if (!date || !sess) {
       detailsWrap.classList.add("hidden");
-      consolCard.classList.add("hidden");
-      absCard.classList.add("hidden");
       tableBox.innerHTML = `<div class="empty-prompt">Select an <b>Exam Date</b> and <b>Session</b> above to view duties, attendance, absentees, and A4 PDFs.</div>`;
       return;
     }
-
-    consolCard.classList.remove("hidden");
-    absCard.classList.remove("hidden");
 
     detailsWrap.classList.remove("hidden");
     const key = `${date}|${sess}`;
@@ -3462,8 +3553,32 @@
     document.getElementById("chiefOvPresent").textContent = totalP;
     document.getElementById("chiefOvAbsent").textContent = totalA;
     tableBox.innerHTML = rowsHtml;
+  }
 
-    // Division-wise & Language-wise (Class 8, 9, 10) Present / Total Consolidation
+  function renderChiefAbsenteesPage() {
+    const dateEl = document.getElementById("chiefAbsDate");
+    const sessEl = document.getElementById("chiefAbsSession");
+    const date = dateEl ? dateEl.value : "";
+    const sess = sessEl ? sessEl.value : "";
+    const promptEl = document.getElementById("chiefAbsPrompt");
+    const consolCard = document.getElementById("chiefConsolidationCard");
+    const absCard = document.getElementById("chiefAbsenteesCard");
+
+    if (!date || !sess) {
+      promptEl.classList.remove("hidden");
+      consolCard.classList.add("hidden");
+      absCard.classList.add("hidden");
+      return;
+    }
+
+    promptEl.classList.add("hidden");
+    consolCard.classList.remove("hidden");
+    absCard.classList.remove("hidden");
+
+    const key = `${date}|${sess}`;
+    const roomsObj = schedule[key] || {};
+
+    let activeCount = 0, markedCount = 0;
     const divConsol = {};
     const makeLangRow = () => ({
       mal: { p: 0, t: 0 },
@@ -3477,9 +3592,11 @@
 
     ROOMS.forEach(room => {
       if (!roomsObj[room]) return;
+      activeCount++;
       const list = getEligibleStudents(key, room);
       const rec = attendanceDB[`${key}|${room}`];
       const isMarked = Boolean(rec);
+      if (isMarked) markedCount++;
       const absSet = new Set(isMarked ? rec.absentees.map(a => a.roll) : []);
 
       list.forEach(s => {
@@ -3515,7 +3632,7 @@
       ? `<span class="small-muted">-</span>`
       : `<span style="color:var(--success);font-weight:700;">${b.p}</span>/${b.t}`;
 
-    let langHtml = `<table class="qp-table" style="min-width:0;"><thead>
+    let langHtml = `<table class="qp-table" style="min-width:0; font-size:0.86rem;"><thead>
       <tr>
         <th>Class</th>
         <th>Malayalam</th>
@@ -3543,20 +3660,26 @@
     </tr></tbody></table>`;
     document.getElementById("chiefLangConsolidation").innerHTML = langHtml;
 
+    // 4-column Division-wise Present Consolidation table
     const divKeys = sortDivKeys(Object.keys(divConsol));
-    let divHtml = `<div class="div-list-view">` + divKeys.map(d => {
-      const st = divConsol[d];
-      return `<div class="div-list-row">
-        <span class="dname">${d}</span>
-        <span class="dnums"><span style="color:var(--success);">${st.p}</span> / ${st.t}</span>
-      </div>`;
-    }).join("") + `<div class="div-list-row total-row">
-      <span class="dname" style="color:var(--text);">Total</span>
-      <span class="dnums"><span style="color:var(--success);">${divGrandP}</span> / ${divGrandT}</span>
-    </div></div>`;
-    document.getElementById("chiefDivConsolidation").innerHTML = divHtml;
+    let divRowsHtml = "";
+    for (let i = 0; i < divKeys.length; i += 4) {
+      divRowsHtml += `<tr>`;
+      for (let j = 0; j < 4; j++) {
+        const d = divKeys[i + j];
+        if (d) {
+          const st = divConsol[d];
+          divRowsHtml += `<td><span class="div4-name">${d}</span><span class="div4-val"><span style="color:var(--success);">${st.p}</span>/${st.t}</span></td>`;
+        } else {
+          divRowsHtml += `<td></td>`;
+        }
+      }
+      divRowsHtml += `</tr>`;
+    }
+    divRowsHtml += `<tr class="div4-total-row"><td colspan="4">Total Present: <span style="color:var(--success);">${divGrandP}</span> / ${divGrandT}</td></tr>`;
+    document.getElementById("chiefDivConsolidation").innerHTML = `<table class="div4-table"><tbody>${divRowsHtml}</tbody></table>`;
 
-    // Detailed Absentees List for selected date and session
+    // Detailed Absentees Table for selected date and session (compact tabular layout with larger readable font)
     const sessionAbsentees = [];
     ROOMS.forEach(room => {
       const tCode = roomsObj[room];
@@ -3599,25 +3722,36 @@
     } else if (sessionAbsentees.length === 0) {
       absTableEl.innerHTML = `<div class="empty-prompt">No absentees recorded for <b>${date} (${sess})</b> (${markedCount}/${activeCount} rooms marked).</div>`;
     } else {
-      let absHtml = `<table><thead><tr><th>Sl</th><th>Student &amp; Details</th><th>Room &amp; Invigilator</th><th>State</th></tr></thead><tbody>`;
+      let absHtml = `<div class="qp-table-wrap"><table class="abs-detail-table"><thead>
+        <tr>
+          <th style="text-align:center;">Sl</th>
+          <th>Div</th>
+          <th>Student Name</th>
+          <th style="text-align:center;">GN</th>
+          <th>Medium</th>
+          <th>Language</th>
+          <th>Room</th>
+          <th>Invigilator</th>
+          <th>State</th>
+        </tr>
+      </thead><tbody>`;
       sessionAbsentees.forEach((a, idx) => {
         const stBadge = a.confirmed
           ? `<span class="badge badge-lock">Confirmed</span>`
           : `<span class="badge badge-ok">Draft</span>`;
         absHtml += `<tr>
-          <td>${idx + 1}</td>
-          <td>
-            <span class="pill-tag pill-tag-blue">${a.div}</span> <b>${a.name}</b>
-            <div class="small-muted" style="margin-top:2px;">Class ${a.cls} • Gender: ${a.gn} • Medium: ${a.med} • Language: ${a.lan}</div>
-          </td>
-          <td>
-            <b style="color:var(--primary);">${a.room}</b>
-            <div class="small-muted">${a.invigCode} — ${a.invigName}</div>
-          </td>
+          <td style="text-align:center;font-weight:700;">${idx + 1}</td>
+          <td><b style="color:var(--primary);">${a.div}</b></td>
+          <td><b>${a.name}</b></td>
+          <td style="text-align:center;">${a.gn}</td>
+          <td>${a.med}</td>
+          <td>${a.lan}</td>
+          <td><b style="color:var(--primary);">${a.room}</b></td>
+          <td><b>${a.invigCode}</b> (${a.invigName})</td>
           <td>${stBadge}</td>
         </tr>`;
       });
-      absHtml += `</tbody></table>`;
+      absHtml += `</tbody></table></div>`;
       absTableEl.innerHTML = absHtml;
     }
   }
