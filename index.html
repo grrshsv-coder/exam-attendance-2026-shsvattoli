@@ -4774,10 +4774,15 @@ init();
       return;
     }
 
-    if (shsRole === "teacher") {
-      // Match teacher by Name or Code (case-insensitive)
+if (shsRole === "teacher") {
       const norm = s => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const aliases = {
+        "APNAJEEAHAMMED": "APN" // Fixes spelling difference with AP NAJI AHAMMAD
+      };
+
+      const aliasCode = aliases[norm(shsName)];
       const match = INVIGILATORS.find(t =>
+        (aliasCode && t.code === aliasCode) ||
         norm(t.name) === norm(shsName) ||
         t.code.toUpperCase() === shsId.toUpperCase() ||
         t.code.toUpperCase() === shsName.toUpperCase()
@@ -4793,10 +4798,13 @@ init();
         document.getElementById("logoutBtn").classList.add("hidden");
         switchTab("invigilator");
       } else {
-        // Fallback if name in Users sheet doesn't match INVIGILATORS list
+        // Teacher has no exam duties — hide the old login form cleanly
         switchTab("invigilator");
-        document.getElementById("loginMsg").innerHTML =
-          `<div class="alert alert-warn">Logged in as <b>${shsName}</b>, but no matching invigilator code was found. Please check name spelling in the Users sheet.</div>`;
+        document.getElementById("invigLoginCard").innerHTML = `
+          <h2>${shsName}</h2>
+          <p class="small-muted" style="margin-top:8px;">
+            You have no exam invigilation duties assigned. You can still check exam reports and room allotments in the <b>View &amp; PDF</b> tab below.
+          </p>`;
       }
     }
   })();
